@@ -5,7 +5,7 @@
   },
   {
     "path": ".github/workflows/offline-android.yml",
-    "sha256": "7911a2004f05dfddadcbca4836b150890d4429e8ba4ccc181a3a9f451b2c7aff"
+    "sha256": "d059a09ac4e85ca6097e8a1fdcb2820d54b2e315a90b3310aa4652e85629a61d"
   },
   {
     "path": ".gitignore",
@@ -165,7 +165,31 @@
   },
   {
     "path": "ci/build_guard.py",
-    "sha256": "7043a4ea473c00c90919a8b6b1f11881cbdbb3fb3cc4f9a4e6034cc5800bca28"
+    "sha256": "b8edb53bcadff8d2b36eebfd06c83a031afc237aaf19f042bec4c7170aeed6cf"
+  },
+  {
+    "path": "ci/cargo_configure_handoff.py",
+    "sha256": "64611bba0f6eec7c3548a4dc8591d28ed23f7d9857f28edf1f1b986964edf984"
+  },
+  {
+    "path": "ci/cargo_handoff_install.py",
+    "sha256": "732f9d94d94f04c73d912285748f1062e264a586247e40ccf4c6a360b8d28178"
+  },
+  {
+    "path": "ci/cargo_handoff_native.py",
+    "sha256": "0a3f5579fa14125ec487347e590a4e05a099b835baf9bd7d8d38457919cd929b"
+  },
+  {
+    "path": "ci/cargo_handoff_probe.py",
+    "sha256": "dd59eaea7b943fdc626cfa1c0d80ff84521a2d27ea2ab63c78b748e3126c8058"
+  },
+  {
+    "path": "ci/cargo_handoff_service.py",
+    "sha256": "32f7ba0977edfd4deca62c9c06d060be0733db5c57cdeee3e2d58b3c8fb64921"
+  },
+  {
+    "path": "ci/cargo_handoff_worker.py",
+    "sha256": "7c491df5040a09ab3dd0d39d5d6e374a487754d95a97b7c7224ad9fc86c3143e"
   },
   {
     "path": "ci/census_supervisor.py",
@@ -232,6 +256,10 @@
     "sha256": "c125835d17fcce603f3369a5ed41888f88ae13a634ea0006b87c8d529d43505f"
   },
   {
+    "path": "ci/openssl_direct_output.py",
+    "sha256": "38813c79ccd4683ffece337b346a4acf68f19a699243d400e19f6a878422d8e9"
+  },
+  {
     "path": "ci/openssl_probe.py",
     "sha256": "4516d8c417071f337fc05828a6615da81abf928551373b76ba4a62b7f1c00628"
   },
@@ -296,6 +324,22 @@
     "sha256": "59002a34ee1219d268db458c2abafc747b3b7163c2219c3a03646e358130ccda"
   },
   {
+    "path": "ci/test_cargo_configure_handoff.py",
+    "sha256": "bb405d54e32df82329aa9623d0daa8b54ce421963f382db9b410588a4e8a0382"
+  },
+  {
+    "path": "ci/test_cargo_handoff_install.py",
+    "sha256": "0c2a87f15af4a3f985c0b6ddb13699a913ff0a38130c6ec0936d1c7d80d81e6d"
+  },
+  {
+    "path": "ci/test_cargo_handoff_integration.py",
+    "sha256": "989807257337d99911b6e4f8f89e03088493d71528d65820eed2c4823e969711"
+  },
+  {
+    "path": "ci/test_cargo_handoff_probe.py",
+    "sha256": "1342c8003e7a37f60f9f811d3ddc06d0fa2a86e05cda99f38ae3e8e1168a0189"
+  },
+  {
     "path": "ci/test_census_original_error.py",
     "sha256": "5b0d7705edd76ec65359bd796a7d20c0be8d59d92170092cc2b9219f516218b9"
   },
@@ -329,7 +373,7 @@
   },
   {
     "path": "ci/test_lock_diagnostic.py",
-    "sha256": "3188c5a6925dc26e7a68751956583da26d521145b672157493ed676bbf7ca269"
+    "sha256": "19183996ef873dd46500e7d05362c7ec55b1bf87dde5a7b0ad9e55ae4bbd59a6"
   },
   {
     "path": "ci/test_lock_repair.py",

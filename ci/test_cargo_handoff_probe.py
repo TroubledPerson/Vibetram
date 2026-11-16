@@ -1,0 +1,210 @@
+"""Non-writing isolated probe/receipt contract tests; no tool execution."""
+import unittest,json,pathlib,ast,types,io
+from unittest.mock import patch
+import cargo_handoff_probe as p
+import cargo_handoff_service as s
+GOOD={"state":"PASS_CONFIGURE_HANDOFF","makefileSHA256":"a"*64,"makefileBytes":400,"productionEnabled":False}
+class Entry(unittest.TestCase):
+ def test_exact_scope(self):self.assertTrue(p.allowed_entry("push","TroubledPerson/Vibetram","refs/heads/main",p.MARKER))
+ def test_untrusted_contexts(self):
+  for args in [("pull_request","TroubledPerson/Vibetram","refs/heads/main",p.MARKER),("push","other/Vibetram","refs/heads/main",p.MARKER),("push","TroubledPerson/Vibetram","refs/heads/other",p.MARKER),("push","TroubledPerson/Vibetram","refs/heads/main",None),("push","TroubledPerson/Vibetram","refs/heads/main","x"*16385+p.MARKER)]:
+   with self.subTest(args=args):self.assertFalse(p.allowed_entry(*args))
+ def test_mixed_scope_denied(self):
+  for marker in (*p.FORBIDDEN,"[unrecognized-activation]","[qualified-vctip-cleanup-191]","[provision-rust195]"):
+   with self.subTest(marker=marker):self.assertFalse(p.allowed_entry("push","TroubledPerson/Vibetram","refs/heads/main",p.MARKER+" "+marker))
+ def test_out_scope_and_target(self):
+  base=r"D:\owned\ci-work";valid=base+r"\target\aarch64-linux-android\ci-test\build\openssl-sys-ab12\out"
+  self.assertEqual(p.safe_out(base,valid)[0],pathlib.Path(valid))
+  for changed in (valid.replace("openssl-sys-","other-"),valid.replace("aarch64-linux-android","x86_64-pc-windows-msvc"),valid.replace("ci-test","debug"),valid.replace("ab12","ZZ"),valid.replace("owned","other")):
+   with self.subTest(path=changed),self.assertRaises(AssertionError):p.safe_out(base,changed)
+class Fixture(unittest.TestCase):
+ def files(self):
+  from openssl_probe import configure_args
+  return p.fixture_files(configure_args("unused"))
+ def test_exact_four_text_files(self):
+  files=self.files();self.assertEqual(set(files),{"Cargo.toml","Cargo.lock","src/lib.rs","build.rs"});self.assertLess(sum(len(x) for x in files.values()),16384)
+ def test_direct_perl_without_shell_or_make(self):
+  body=self.files()["build.rs"]
+  self.assertIn('Command::new(env::var("VIBETRAM_PINNED_PERL_PATH")',body);self.assertNotIn("shell",body);self.assertNotIn('"make"',body);self.assertIn('invoke("--stage-out",&out)',body);self.assertIn('invoke("--verify-out",&out)',body)
+  self.assertLess(body.index('invoke("--stage-out"'),body.index('Command::new(env::var("VIBETRAM_PINNED_PERL_PATH")'));self.assertLess(body.index('if !status.success()'),body.index('invoke("--verify-out"'))
+ def test_arguments_and_prefix_not_shell_encoded(self):
+  body=self.files()["build.rs"];self.assertIn('out.replace',body);self.assertIn('"--target=aarch64-linux-android29"',body);self.assertEqual(body.count("--prefix="),1);self.assertIn('exit(status.code().unwrap_or(92))',body)
+ def test_no_dependencies_or_production_activation(self):
+  files=self.files();self.assertNotIn("[dependencies]",files["Cargo.toml"]);self.assertIn('publish=false',files["Cargo.toml"]);self.assertNotIn("cloud_build",files["build.rs"]);self.assertNotIn("-fno-temp-file",files["build.rs"])
+ def test_invalid_arg_list_rejected(self):
+  for args in ([],["other"],["./Configure"]*129):
+   with self.subTest(args=args),self.assertRaises(AssertionError):p.fixture_files(args)
+class Receipt(unittest.TestCase):
+ def test_good_exact_receipt(self):self.assertEqual(p.validate_receipt(GOOD.copy()),GOOD)
+ def test_missing_extra_and_sensitive_fields_denied(self):
+  for value in ({},dict(GOOD,private=r"D:\PRIVATE"),{k:v for k,v in GOOD.items() if k!="makefileSHA256"}):
+   with self.subTest(value=value),self.assertRaises(AssertionError):p.validate_receipt(value)
+ def test_invalid_production_hash_and_size_denied(self):
+  for change in ({"productionEnabled":True},{"state":"PASS"},{"makefileSHA256":r"D:\PRIVATE"},{"makefileSHA256":"a"*65},{"makefileBytes":True},{"makefileBytes":0},{"makefileBytes":8*1024**2+1}):
+   with self.subTest(change=change),self.assertRaises(AssertionError):p.validate_receipt(dict(GOOD,**change))
+class WorkerEvidence(unittest.TestCase):
+ def report(self):return {"state":"FAILED","errorClass":"FileNotFoundError","errno":2,"winerror":2,"code":"HANDOFF_DESCRIPTOR_MISSING","productionEnabled":False,"cleanupErrors":[]}
+ def encode(self,row):return json.dumps(row).encode()
+ def test_numeric_failure_retained(self):self.assertEqual(s.bounded_worker_report(self.encode(self.report())),self.report())
+ def test_raw_error_fields_denied(self):
+  for change in ({"private":r"D:\SECRET"},{"errorClass":r"D:\SECRET"},{"winerror":"2"},{"errno":True},{"cleanupErrors":["PRIVATE"]}):
+   with self.subTest(change=change),self.assertRaises((AssertionError,ValueError)):s.bounded_worker_report(self.encode(dict(self.report(),**change)))
+ def test_unknown_text_redacted(self):
+  for code in (r"D:\SECRET","SECRET","HANDOFF_"+("A"*80)):
+   row=s.bounded_worker_report(self.encode(dict(self.report(),code=code)));self.assertIsNone(row["code"]);self.assertNotIn(code,json.dumps(row))
+ def test_bounds_duplicate_unknown_nonfinite(self):
+  for value in (b"",b" "*4097,b'{"state":"FAILED","state":"PASS"}',b'{"x":NaN}',b'[]',b'null'):
+   with self.subTest(value=value[:30]),self.assertRaises((AssertionError,ValueError,TypeError)):s.bounded_worker_report(value)
+ def test_success_requires_closed_callback(self):
+  row={"state":"PASS","completedCallbacks":1,"callbackState":"COMMITTED","heldInputsClosed":True,"productionEnabled":False,"cleanupErrors":[]}
+  self.assertEqual(s.bounded_worker_report(self.encode(row)),row)
+  for change in ({"heldInputsClosed":False},{"completedCallbacks":True},{"cleanupErrors":["SESSION_CLOSE"]}):
+   with self.subTest(change=change),self.assertRaises(AssertionError):s.bounded_worker_report(self.encode(dict(row,**change)))
+ def service(self,output,code=3):
+  class Proc:
+   closed=False;stop_attempted=False;returncode=code;stdout=io.BytesIO(output);job=3
+   api=types.SimpleNamespace(active_count=lambda job:0)
+   def poll(self):return self.returncode
+   def finish(self,*a,**kw):self.stop_attempted=True;return {"activeMembers":0,"processTreeExitIndependentlyVerified":True}
+   def close(self):self.closed=True
+  service=s.Companion.__new__(s.Companion);service.proc=Proc();service.finished=False;service.bound=True;service.cancelled=False;service.slots={"request":types.SimpleNamespace(put=lambda *a:None,close=lambda:None)};service.code_pins=None;service.sample=lambda:None;service.nonce="a"*32
+  return service
+ def test_failure_receipt_preserved_and_handles_closed(self):
+  service=self.service(self.encode(self.report()));proof=service.finish_owned_job(False)
+  self.assertEqual(proof["workerReport"]["failureDiagnostic"],self.report());self.assertEqual(proof["activeMembers"],0);self.assertTrue(service.proc.closed);self.assertEqual(proof["workerReport"]["state"],"CANCELLED")
+ def test_missing_or_invalid_receipt_never_becomes_success(self):
+  for data,state in ((b"","UNAVAILABLE"),(b"private raw text","REJECTED")):
+   service=self.service(data);proof=service.finish_owned_job(False)
+   self.assertEqual(proof["workerReport"]["failureDiagnosticState"],state);self.assertNotIn(data.decode() or "PRIVATE",json.dumps(proof)) if data else None;self.assertTrue(service.proc.closed)
+ def test_aborted_callback_cannot_qualify_root_success(self):
+  row={"state":"PASS","completedCallbacks":1,"callbackState":"ABORTED","heldInputsClosed":True,"productionEnabled":False,"cleanupErrors":[]}
+  service=self.service(self.encode(row),0)
+  with self.assertRaisesRegex(AssertionError,"HANDOFF_WORKER_RESULT"):service.finish_owned_job(True)
+  self.assertTrue(service.proc.closed)
+
+class Privacy(unittest.TestCase):
+ def test_entry_failure_withholds_raw_filename_and_text(self):
+  output=io.StringIO()
+  with patch.object(p.sys,"argv",["probe"]),patch.object(p,"main",side_effect=FileNotFoundError(2,"PRIVATE",r"D:\SECRET")),patch.object(p.sys,"stderr",output):
+   self.assertEqual(p.entry(),3)
+  value=output.getvalue();self.assertNotIn("SECRET",value);self.assertNotIn("PRIVATE",value);self.assertEqual(json.loads(value)["errno"],2)
+ def test_entry_success(self):
+  with patch.object(p.sys,"argv",["probe"]),patch.object(p,"main",return_value=None):self.assertEqual(p.entry(),0)
+ def test_nested_private_fields_withheld(self):
+  report={"state":"FAILED_CLOSED","stage":"SETUP","raw":r"D:\SECRET","toolchain":{"rust":"1.95.0","raw":r"D:\SECRET"}}
+  monitor={"commands":[{"stage":1,"exit":0,"raw":r"D:\SECRET","ownedJobTeardown":{"activeMembers":0,"processTreeExitIndependentlyVerified":True,"raw":r"D:\SECRET"}}],"raw":r"D:\SECRET"}
+  data=p.sanitized_summary(report,monitor);self.assertNotIn(b"SECRET",data);self.assertTrue(json.loads(data)["allRecordedJobsEmpty"])
+ def test_unknown_cleanup_not_claimed_empty(self):
+  for monitor in ({},{"commands":[{"stage":1,"exit":1}]},{"commands":[{"ownedJobTeardown":{"activeMembers":1,"processTreeExitIndependentlyVerified":True}}]}):
+   self.assertFalse(json.loads(p.sanitized_summary({},monitor))["allRecordedJobsEmpty"])
+ def test_nested_hash_and_numeric_bounds(self):
+  with self.assertRaises(AssertionError):p.sanitized_summary({"perl":{"sha256":r"D:\SECRET"}},{})
+  with self.assertRaises(AssertionError):p.sanitized_summary({},{"commands":[{}]*513})
+class Copier(unittest.TestCase):
+ def setup_tree(self,mode=None):
+  import stat
+  data={"seed":None,"seed/a":b"abc","dest":None};outputs={};closed=[];opened={};counter=[0]
+  class V:
+   def __init__(self,value):self.value=value
+   def __truediv__(self,name):return V(self.value+"/"+name)
+   def __str__(self):return self.value
+   def lstat(self):
+    body=data[self.value]
+    return types.SimpleNamespace(st_mode=stat.S_IFDIR if body is None else stat.S_IFREG,st_size=0 if body is None else len(body),st_file_attributes=0x400 if mode=="reparse" else 0,st_reparse_tag=0)
+   def mkdir(self):outputs[self.value]=None
+   def open(self,mode):
+    self_outer=self
+    class Out(io.BytesIO):
+     def fileno(self):return 0
+     def close(self):outputs[self_outer.value]=self.getvalue();super().close()
+    assert mode=="xb";return Out()
+  class API:
+   def open(self,path,role):counter[0]+=1;opened[counter[0]]=(str(path),role);return counter[0]
+   def info(self,h):
+    name,role=opened[h];body=data[name]
+    return {"identity":[1,0,h],"created":1,"attributes":16 if role=="directory" else 32,"tag":0,"links":1,"bytes":0 if body is None else len(body)}
+   def read(self,h,limit,tick):
+    tick()
+    if mode=="denial":raise PermissionError(13,"private text")
+    return data[opened[h][0]][:limit]
+   def close(self,h):closed.append(h);return mode!="close"
+  class Scan:
+   def __init__(self,path):self.names=[name.rsplit("/",1)[1] for name in data if name.startswith(str(path)+"/") and "/" not in name[len(str(path))+1:]]
+   def __enter__(self):return iter(types.SimpleNamespace(name=n) for n in self.names)
+   def __exit__(self,*a):pass
+  return V,API(),Scan,outputs,opened,closed
+ def run_copy(self,mode=None,**limits):
+  V,api,scan,outputs,opened,closed=self.setup_tree(mode)
+  with patch.object(p.os,"scandir",scan),patch.object(p.os,"fsync",lambda fd:None):
+   result=p.copy_entries(V("seed"),V("dest"),api,lambda:None,**limits)
+  self.assertEqual(len(opened),len(closed));return result,outputs
+ def test_held_regular_copy(self):
+  result,outputs=self.run_copy();self.assertEqual(outputs,{"dest/a":b"abc"});self.assertEqual(result["bytes"],3);self.assertTrue(result["heldNoFollow"])
+ def test_entry_limit(self):
+  with self.assertRaisesRegex(AssertionError,"COPY_ENTRY_LIMIT"):self.run_copy(max_files=0)
+ def test_byte_limit_before_write(self):
+  with self.assertRaisesRegex(AssertionError,"COPY_TOTAL_LIMIT"):self.run_copy(max_bytes=2)
+ def test_reparse_rejected(self):
+  with self.assertRaisesRegex(AssertionError,"COPY_REPARSE"):self.run_copy("reparse")
+ def test_denial_rejected(self):
+  with self.assertRaises(PermissionError):self.run_copy("denial")
+ def test_close_failure_rejected(self):
+  with self.assertRaisesRegex(AssertionError,"COPY_.*CLOSE"):self.run_copy("close")
+
+
+class ProvisioningContract(unittest.TestCase):
+ VERSION="rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\nhost: x86_64-pc-windows-msvc\nrelease: 1.95.0\n"
+ def environment(self):
+  return {"RUSTUP_HOME":r"D:\owned\rustup","CARGO_HOME":r"D:\owned\cargo","RUSTUP_TOOLCHAIN":"1.95.0-x86_64-pc-windows-msvc","RUSTUP_AUTO_INSTALL":"0"}
+ def test_same_controller_and_child_binding_and_restore(self):
+  original={"RUSTUP_HOME":"old","UNRELATED":"retained"};current=original.copy();env=self.environment()
+  with p.provisioned_context(env,self.VERSION,current) as child:
+   for key in ("RUSTUP_HOME","CARGO_HOME","RUSTUP_TOOLCHAIN","RUSTUP_AUTO_INSTALL","VIBETRAM_PROVISIONED_RUST"):self.assertEqual(current[key],child[key])
+   self.assertEqual(current["VIBETRAM_PROVISIONED_RUST"],"1");self.assertNotIn("VIBETRAM_PROVISIONED_RUST",env)
+  self.assertEqual(current,original)
+ def test_restore_on_failed_verification(self):
+  current={"RUSTUP_HOME":"old","VIBETRAM_PROVISIONED_RUST":"old"}
+  with self.assertRaisesRegex(AssertionError,"CONTROLLED"):
+   with p.provisioned_context(self.environment(),self.VERSION,current):raise AssertionError("CONTROLLED")
+  self.assertEqual(current,{"RUSTUP_HOME":"old","VIBETRAM_PROVISIONED_RUST":"old"})
+ def test_wrong_release_host_commit_and_duplicate_rejected_without_changes(self):
+  for version in (self.VERSION.replace("1.95.0","1.94.0"),self.VERSION.replace("59807616e","000000000"),self.VERSION.replace("host: x86_64-pc-windows-msvc","host: other"),self.VERSION+"release: 1.95.0\n","x"*8193):
+   current={"UNRELATED":"retained"}
+   with self.subTest(versionLength=len(version)),self.assertRaises(AssertionError):
+    with p.provisioned_context(self.environment(),version,current):self.fail("Unexpected entry")
+   self.assertEqual(current,{"UNRELATED":"retained"})
+ def test_bad_homes_and_auto_install_rejected(self):
+  for change in ({"RUSTUP_HOME":"relative"},{"CARGO_HOME":r"D:\owned\..\other"},{"RUSTUP_AUTO_INSTALL":"1"},{"RUSTUP_TOOLCHAIN":"nightly"}):
+   current={}
+   with self.subTest(change=tuple(change)),self.assertRaises(AssertionError):
+    with p.provisioned_context(dict(self.environment(),**change),self.VERSION,current):self.fail("Unexpected entry")
+   self.assertEqual(current,{})
+ def test_lld_snapshot_is_after_matching_process_environment(self):
+  import inspect
+  source=inspect.getsource(p.main)
+  self.assertLess(source.index('version=guard.run'),source.index('with provisioned_context(env,version)'))
+  self.assertLess(source.index('with provisioned_context(env,version)'),source.index('large_lld_binding=pin'))
+  self.assertNotIn("host_linker.configure(",source)
+
+ def test_actual_large_linker_guard_accepts_only_matching_context(self):
+  import build_guard,types
+  current={};env=self.environment()
+  path=pathlib.Path(env["RUSTUP_HOME"])/"toolchains/1.95.0-x86_64-pc-windows-msvc/lib/rustlib/x86_64-pc-windows-msvc/bin/rust-lld.exe"
+  before=types.SimpleNamespace(st_dev=1,st_ino=2,st_size=113349120)
+  digest="3cf499fc8a03853722d19e3ae1c5cdd143ac7426f1405b9e6efacd7a94b7328a"
+  pin={"path":str(path),"identity":[1,2],"bytes":113349120,"sha256":digest}
+  with patch.object(build_guard.os,"environ",current):
+   with self.assertRaisesRegex(AssertionError,"PROVISIONED_ROOT"):build_guard.pinned_large_lld(path,before,pin,current)
+   with p.provisioned_context(env,self.VERSION) as child:
+    self.assertEqual(build_guard.pinned_large_lld(path,before,pin,current),digest)
+    self.assertEqual(child["RUSTUP_HOME"],current["RUSTUP_HOME"])
+   with self.assertRaisesRegex(AssertionError,"PROVISIONED_ROOT"):build_guard.pinned_large_lld(path,before,pin,current)
+  self.assertEqual(current,{})
+ def test_fixture_is_independent_workspace_with_same_target_profile(self):
+  import tomllib
+  from openssl_probe import configure_args
+  files=p.fixture_files(configure_args("unused"));manifest=tomllib.loads(files["Cargo.toml"])
+  self.assertEqual(manifest["workspace"],{});self.assertEqual(manifest["package"]["name"],"openssl-sys");self.assertFalse(manifest["package"]["publish"])
+  self.assertEqual(manifest["profile"]["ci-test"]["inherits"],"dev");self.assertNotIn("dependencies",manifest)
+
+if __name__=="__main__":unittest.main()

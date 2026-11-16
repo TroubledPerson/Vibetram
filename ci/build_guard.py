@@ -407,18 +407,31 @@ class Guard:
    if own:self.supervision_samples+=self._sampler.count;self._sampler=None
  def report(self):
   return {'elapsedSeconds':round(time.monotonic()-self.start,3),'censusPending':self.census_pending,'censusCleanupFailures':self.census_cleanup_failures,'censusFailureDiagnostic':self.census_failure_diagnostic,'lastCensusAgeSeconds':None if self.last_census_at is None else round(time.monotonic()-self.last_census_at,3),'currentAtomicTotalAvailable':False,'supervisionTargetSeconds':.25,'missedSupervisionLimitSeconds':1.0,'supervisionSamples':self.supervision_samples+(self._sampler.count if self._sampler else 0),'maximumObservedSupervisionGap':max(self.supervision_max_gap,self._sampler.max_gap if self._sampler else 0),'censusWindowSeconds':30,'censusAttemptBound':2,'lastReportedCensusWalkCount':self.census_walk_count,'retainedPeakBytes':self.peak,'monitoredOutputThresholdBytes':MAX_OUTPUT,'minimumFreeBytes':MIN_FREE,'maximumSeconds':MAX_SECONDS,'lastCompletedRootScans':self.last_completed_root_scans,'acceptedSnapshotPeakBytes':self.accepted_snapshot_peak,'ordinaryChurnInvalidations':self.ordinary_churn_count,'recentDiscardedSnapshots':self.recent_churn,'rootScans':self.root_scans,'enumerationResourceChecks':self.enumeration_resource_checks,'enumerationCheckMaxEntries':256,'enumerationCheckIntervalSeconds':0.25,'snapshotDisappearanceRaces':self.races,'churnInvalidatedCensusSnapshots':self.snapshot_incomplete,'lastSnapshotComplete':self.last_snapshot_complete,'lastCompletedSnapshotBytes':self.last_completed_bytes,'unmeasuredIncompleteResidualBytes':None,'peakIsExactHistoricalMaximum':False,'snapshotAttemptBound':2,'hardCumulativeWriteQuota':False,'qualifiedPinnedLicenseLinks':sorted(self.qualified_links),'directoryAliasAccounting':{'qualifiedPasses':self.alias_passes,'aliasMetadataBytesPerPass':self.alias_charged_bytes,'aliasTraversed':False,'lastMetadataState':(self.alias_last_result or {}).get('state'),'latchedFailure':self.alias_failure},'commands':self.commands,'signed':False,'releasable':False}
- def run(self,args,cwd=None,env=None,capture=False,timeout=None):
+ def run(self,args,cwd=None,env=None,capture=False,timeout=None,configure_handoff=None):
   self.check();self.count+=1;index=self.count;label=pathlib.Path(str(args[0])).name
   stdout=self.work/f'command-{index:02d}.stdout.log';stderr=self.work/f'command-{index:02d}.stderr.log'
   print(f'TRIAL_STAGE {index} {label}',flush=True);proc=None;started=time.monotonic();last=started;code=None;preclose_images=None;close_attempted=False;primary_error=None;self._command_deadline=None if timeout is None else started+timeout;self._sampler=Sampler(self._resource_sample)
+  handoff_active=False;handoff_finished=False;handoff_proof=None;handoff_cleanup_error=None
+  base_sample=self._resource_sample
+  def sample_with_handoff():
+   base_sample()
+   if handoff_active:configure_handoff.tick()
+  self._sampler=Sampler(sample_with_handoff)
   try:
+   if configure_handoff is not None:
+    from cargo_handoff_native import DisabledGuardAdapter
+    assert type(configure_handoff) is DisabledGuardAdapter,'HANDOFF_ADAPTER_UNQUALIFIED'
+    # Resolve through the qualified build environment before handoff preparation.
    with stdout.open('xb') as a,stderr.open('xb') as b:
     self._log_paths=[stdout,stderr];self._sampler.tick()
     from host_linker import verify_runtime
     verify_runtime(env or self.env,self._sampler.tick)
     launch_args,executable_binding=qualified_executable([str(x) for x in args],env or self.env,self._sampler.tick)
+    if configure_handoff is not None:env=configure_handoff.before_start(launch_args,cwd or self.root,env or self.env)
     from process_image import remember
     self._sampler.tick();proc=OwnedProcess();proc.start(launch_args,cwd or self.root,env or self.env,stdout=a,stderr=b,image_capture=lambda p,h,row:remember(p,h,row,env or self.env,self._sampler.tick,launch_args[0] if row['pid']==p.initial['pid'] else None))
+    if configure_handoff is not None:
+     configure_handoff.after_start(proc);handoff_active=True
     next_census=time.monotonic()
     while True:
      assert timeout is None or time.monotonic()-started<=timeout,'COMMAND_DEADLINE'
@@ -434,6 +447,9 @@ class Guard:
    from msvc_probe import compiler_completion
    compiler_completion(proc,launch_args,env or self.env,self.work,stdout,stderr,self._sampler)
    proc.finish(sampler=self._sampler);assert not proc.cleanup_errors,'OWNED_PROCESS_SUPERVISION_FAILED'
+   if configure_handoff is not None:
+    handoff_active=False;handoff_finished=True
+    handoff_proof=configure_handoff.before_return(code)
    verify_runtime(env or self.env,self._sampler.tick);self.check(stdout.stat().st_size+stderr.stat().st_size)
    assert code==0,'SUBPROCESS_FAILED'
    result=subprocess.CompletedProcess(args,code,stdout.read_text(encoding='utf-8',errors='replace') if capture else None,stderr.read_text(encoding='utf-8',errors='replace') if capture else None)
@@ -442,16 +458,23 @@ class Guard:
    preclose_images=capture_images(proc,lambda p:failure_members(p,env or self.env,self._sampler))
    assert preclose_images and all(r.get('heldIdentityVerified') is True for r in preclose_images),'PRE_CLOSE_OWNED_IMAGE_METADATA_INCOMPLETE'
    close_attempted=True;proc.close()
-   self.commands.append({'stage':index,'tool':label,'exit':code,'seconds':round(time.monotonic()-started,3),'ownedJobTeardown':proc.teardown,'executableBinding':executable_binding})
+   self.commands.append({'stage':index,'tool':label,'exit':code,'seconds':round(time.monotonic()-started,3),'ownedJobTeardown':proc.teardown,'executableBinding':executable_binding,**({'configureHandoff':handoff_proof} if configure_handoff is not None else {})})
    (self.work/'trial-progress.json').write_text(json.dumps(self.report(),indent=2),encoding='utf-8')
    return result
   except BaseException as error:
    primary_error=error;self._command_deadline=None
+   handoff_active=False
+   if configure_handoff is not None and getattr(configure_handoff,"started",False) and not handoff_finished:
+    handoff_finished=True
+    try:handoff_proof=configure_handoff.before_return(code if code is not None and code!=0 else -1)
+    except BaseException as cleanup:
+     handoff_cleanup_error=type(cleanup).__name__;error.add_note('HANDOFF_CLEANUP_FAILED:'+handoff_cleanup_error)
    from process_image import error_info
    primary_api=error_info(error)
    from failure_lifecycle import freeze_failure
    from host_linker import failure_members
    facts=freeze_failure(proc,lambda p:failure_members(p,env or self.env,self._sampler),self._sampler,code,preclose_images);close_attempted=proc is not None
+   if configure_handoff is not None:facts['configureHandoff']={'proof':handoff_proof,'cleanupFailureClass':handoff_cleanup_error,'productionEnabled':False}
    proof=facts['teardownDiagnostic']
    if not proof.get('processTreeExitIndependentlyVerified') and getattr(error,'owned_teardown',None):proof=error.owned_teardown;facts['teardownDiagnostic']=proof
    diagnostics=[];tails={}
