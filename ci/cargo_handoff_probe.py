@@ -160,6 +160,9 @@ def sanitized_summary(report,monitor):
  result={"state":report.get("state") if report.get("state") in ("FAILED_CLOSED","PASS_CARGO_CONFIGURE_HANDOFF") else "FAILED_CLOSED",
  "stage":report.get("stage") if report.get("stage") in ("SETUP","RUST_HOST_CONTRACT","PINNED_PERL_RUNTIME","CARGO_CONFIGURE","COMPLETE") else "UNKNOWN",
  "productionEnabled":False,"opensslObjectsCompiled":0,"apkBuilt":False}
+ step=report.get("configureStep")
+ if step in ("FIXTURE","PHYSICAL_INPUTS","CARGO_ENVIRONMENT","ADAPTER","CARGO_CHECK","RECEIPT","SOURCE_RECHECK"):
+  result["configureStep"]=step
  def typed(source,keys):
   out={}
   for name,kind in keys.items():
@@ -363,13 +366,16 @@ def main():
     assert metadata=={"state":"PASS","version":"5.42.3","nofollow":metadata.get("nofollow")} and type(metadata["nofollow"]) is int and metadata["nofollow"]>0,"PINNED_PERL_PRIMITIVES"
     report["perl"]={"version":"5.42.3","sha256":selected["sha256"],"primitivesVerified":True}
     report["stage"]="CARGO_CONFIGURE"
+    report["configureStep"]="FIXTURE"
     fixture=work/"cargo-fixture";write_fixture(fixture,fixture_files(configure_args("unused")))
     # The Cargo-generated host build script uses normal stable Cargo semantics.
     # Target rustflags do not establish static CRT/stack for cross-build host scripts.
     def actual(ndk,tools):
      nonlocal env
+     report["configureStep"]="CARGO_ENVIRONMENT"
      env=perl_overlay.cargo_command_environment(guard,env,ndk,tools,perl)
      env.update(VIBETRAM_PINNED_PERL_PATH=str(perl),VIBETRAM_HANDOFF_PYTHON=sys.executable,VIBETRAM_HANDOFF_PROBE=str(pathlib.Path(__file__).resolve()),CARGO_NET_OFFLINE="true")
+     report["configureStep"]="ADAPTER"
      module=work/"ConfigureHandoffCandidate.pm"
      assert hashlib.sha256(MODULE_PROGRAM).hexdigest()==MODULE_SHA,"EMBEDDED_MODULE_CHANGED"
      with module.open("xb") as f:f.write(MODULE_PROGRAM)
@@ -377,12 +383,16 @@ def main():
      scripts={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
      qualified,adapter=prepare_candidate(env,work,module,scripts,mode="qualification",sample=guard._resource_sample)
      guard.env=qualified
+     report["configureStep"]="CARGO_CHECK"
      result=guard.run([toolbin/"cargo.exe","check","--offline","--locked","--jobs","2","--profile","ci-test","--target","aarch64-linux-android","--message-format=json-render-diagnostics"],cwd=fixture,env=qualified,capture=True,timeout=120,configure_handoff=adapter)
+     report["configureStep"]="RECEIPT"
      receipts=list((work/"target/aarch64-linux-android/ci-test/build").glob("openssl-sys-*/out/handoff-result.json"))
      assert len(receipts)==1 and receipts[0].stat().st_size<=2048,"CARGO_RECEIPT_SCOPE"
      receipt=validate_receipt(json.loads(receipts[0].read_text()))
      report["cargoConfigure"]={**receipt,"hostBuildScriptFlagsInherited":False,"cargoExit":result.returncode}
+    report["configureStep"]="PHYSICAL_INPUTS"
     with_physical_ndk_inputs(guard,env,out,actual)
+    report["configureStep"]="SOURCE_RECHECK"
     source_check(ROOT);report["state"]="PASS_CARGO_CONFIGURE_HANDOFF";report["stage"]="COMPLETE"
  except BaseException as error:
   report.update(errorClass=type(error).__name__,errno=getattr(error,"errno",None),winerror=getattr(error,"winerror",None))
