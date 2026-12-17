@@ -222,6 +222,7 @@ def sanitized_summary(report,monitor):
  "rustHostContract":{"bytes":int,"sha256":"hash","stackReserve":int,"staticCRTImportsVerified":bool,"nxAndAslr":bool,"pdbBytes":int,"pdbSHA256":"hash","pdbGuidAgeBinding":bool,"pdbBasenameOnly":bool},
  "perl":{"version":"version","sha256":"hash","primitivesVerified":bool},
  "toolchain":{"rust":"version","lldSHA256":"hash","lldBytes":int},
+ "msvcInventory":{"pinnedToolset":"version","selectedToolset":"version","pinnedDirectoryPresent":bool,"pinnedHostToolsPresent":bool},
  "msvcSetup":{"qualifiedToolPinsVerified":bool,"compiledTinyFixtures":int,"toolset":"version","sdkVersion":"version"}}
  for name,schema in schemas.items():
   if type(report.get(name)) is dict:result[name]=typed(report[name],schema)
@@ -249,7 +250,7 @@ class Discard:
 
 from msvc_env import discovery_env,parse_exports,optional_setup_environment,required_inputs,apply_exports,compiler_optout_requested,compiler_telemetry_environment,library_directories,EXPORTS
 from msvc_pins import read_pins,tool_pins
-def qualify_setup(base,work,guard):
+def qualify_setup(base,work,guard,report):
  assert os.name=='nt';begin=time.monotonic();out={'state':'MSVC_QUALIFICATION_PENDING','compiledTinyFixtures':0,'executedFixture':False};result=work/'msvc-qualification.json'
  def run(args,env=base,timeout=60):
   assert time.monotonic()-begin<180,'TINY_MSVC_QUALIFICATION_DEADLINE'
@@ -287,6 +288,14 @@ def qualify_setup(base,work,guard):
   out.update(installation=raw,toolset=exported['VCToolsVersion'],sdkVersion=sdkversion,explicitLinker=str(link),requiredInputs=[{'relative':str(p.relative_to(tools if p.is_relative_to(tools) else sdk)),'present':p.is_file()} for p in required])
   assert all(p.is_file() for p in required),'MSVC_OR_WINDOWS_SDK_INPUT_MISSING'
   pins=read_pins();out.update(setupSHA256=hashlib.sha256(setup.read_bytes()).hexdigest(),libraryInputs=[{'relative':str(p.relative_to(tools if p.is_relative_to(tools) else sdk)),'sha256':hashlib.sha256(p.read_bytes()).hexdigest()} for p in required])
+  # Presence is advisory only. The existing checks below still decide trust.
+  pinned=pins["toolset"]
+  if re.fullmatch(r"14\.\d{1,3}\.\d{1,8}",pinned):
+   home=install/"VC/Tools/MSVC"/pinned
+   probe=home/"bin/Hostx64/x64"
+   report["msvcInventory"]={"pinnedToolset":pinned,"selectedToolset":out["toolset"],
+    "pinnedDirectoryPresent":home.is_dir(),
+    "pinnedHostToolsPresent":all((probe/name).is_file() for name in ("cl.exe","link.exe","lib.exe"))}
   tool_pins(pins,out);out['qualifiedToolPinsVerified']=True
   env=apply_exports(base,exported,link,cl,lib)
   if compiler_optout_requested():env,out['compilerTelemetryPolicy']=compiler_telemetry_environment(env,pins,out)
@@ -381,7 +390,7 @@ def main():
    version=guard.run([toolbin/"rustc.exe","--version","--verbose"],env=env,capture=True,timeout=15).stdout
    with provisioned_context(env,version) as env:
     report["setupStep"]="MSVC_SETUP"
-    env,setup=qualify_setup(env,work,guard);report["msvcSetup"]=setup
+    env,setup=qualify_setup(env,work,guard,report);report["msvcSetup"]=setup
     report["setupStep"]="LLD_BINDING"
     lld=rustup/"toolchains/1.95.0-x86_64-pc-windows-msvc/lib/rustlib/x86_64-pc-windows-msvc/bin/rust-lld.exe"
     initial=lld.lstat();pin={"path":str(lld),"identity":[initial.st_dev,initial.st_ino],"bytes":host_linker.SIZE,"sha256":host_linker.SHA}
