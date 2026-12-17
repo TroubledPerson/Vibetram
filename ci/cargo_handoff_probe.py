@@ -155,6 +155,41 @@ def validate_receipt(value):
  assert type(value["makefileBytes"]) is int and 0<value["makefileBytes"]<=8*1024**2,"CARGO_RECEIPT_SIZE"
  assert type(value["makefileSHA256"]) is str and re.fullmatch("[a-f0-9]{64}",value["makefileSHA256"]),"CARGO_RECEIPT_HASH"
  return value
+SETUP_STEPS=("NATIVE_TESTS","RUSTUP_DISCOVERY","RUST_TOOLCHAIN_INSTALL","RUST_VERSION","MSVC_SETUP","LLD_BINDING","LLD_RUNTIME")
+SETUP_CHECKS=(
+ "TINY_MSVC_QUALIFICATION_DEADLINE",
+ "HOSTED_POWERSHELL_MISSING",
+ "PREINSTALLED_VSWHERE_MISSING",
+ "VS_INSTALLATION_DISCOVERY_EMPTY_WITH_PUBLIC_PROGRAMDATA",
+ "AMBIGUOUS_VS_INSTALLATION",
+ "UNSAFE_VS_INSTALLATION_PATH",
+ "OFFICIAL_VSDEV_CMD_MISSING",
+ "VC_TOOLS_OUTSIDE_DISCOVERED_INSTALLATION",
+ "UNEXPECTED_MSVC_TOOLSET_IDENTITY",
+ "UNEXPECTED_WINDOWS_SDK_IDENTITY",
+ "X64_MSVC_EXECUTABLE_MISSING",
+ "MSVC_OR_WINDOWS_SDK_INPUT_MISSING",
+ "QUALIFIED_MSVC_PIN_MISMATCH:toolset",
+ "QUALIFIED_MSVC_PIN_MISMATCH:sdkVersion",
+ "QUALIFIED_MSVC_PIN_MISMATCH:setupSHA256",
+ "QUALIFIED_MSVC_EXECUTABLE_IDENTITY_MISMATCH",
+ "QUALIFIED_WINDOWS_SDK_INPUT_IDENTITY_MISMATCH",
+ "PATH_STILL_RESOLVES_NON_MSVC_LINKER",
+ "MSVC_OR_SDK_LIBRARY_PATH_MISSING",
+ "PROVISIONED_VERSION_BOUND",
+ "PROVISIONED_VERSION_PIN",
+ "PROVISIONED_TOOLCHAIN_ENV",
+ "PROVISIONED_HOME_SCOPE",
+ "PREINSTALLED_RUSTUP_MISSING",
+ "PINNED_LLD_VERSION",
+ "HANDOFF_DIAGNOSTIC_DEADLINE",
+)
+def setup_check(error):
+ if type(error) is AssertionError and len(error.args)==1:
+  label=error.args[0]
+  if type(label) is str and label in SETUP_CHECKS:return label
+ return None
+
 def sanitized_summary(report,monitor):
  # Copy only typed structural fields; nested environment/path/exception text is never copied.
  result={"state":report.get("state") if report.get("state") in ("FAILED_CLOSED","PASS_CARGO_CONFIGURE_HANDOFF") else "FAILED_CLOSED",
@@ -163,6 +198,11 @@ def sanitized_summary(report,monitor):
  step=report.get("configureStep")
  if step in ("FIXTURE","PHYSICAL_INPUTS","CARGO_ENVIRONMENT","ADAPTER","CARGO_CHECK","RECEIPT","SOURCE_RECHECK"):
   result["configureStep"]=step
+ if result["stage"]=="SETUP":
+  step=report.get("setupStep")
+  check=report.get("setupCheck")
+  if step in SETUP_STEPS:result["setupStep"]=step
+  if check in SETUP_CHECKS:result["setupCheck"]=check
  def typed(source,keys):
   out={}
   for name,kind in keys.items():
@@ -324,23 +364,30 @@ def main():
    report["stage"]="SETUP"
    native_root=work/"native-tests";native_root.mkdir()
    native_env=env.copy();native_env.update(VIBETRAM_RUN_NATIVE_HANDOFF_TESTS="1",VIBETRAM_TEST_TMP=str(native_root),PYTHONDONTWRITEBYTECODE="1",PYTHONNOUSERSITE="1")
+   report["setupStep"]="NATIVE_TESTS"
    guard.run([sys.executable,"-B","-m","unittest","test_cargo_configure_handoff","test_cargo_handoff_integration","test_cargo_handoff_install","test_cargo_handoff_probe"],cwd=ROOT/"ci",env=native_env,timeout=60)
    # Existing rustup executable only; no ambient toolchain installation is modified.
+   report["setupStep"]="RUSTUP_DISCOVERY"
    rustup_exe=pathlib.Path(shutil.which("rustup.exe",path=env["PATH"]) or "")
    assert rustup_exe.is_absolute(),"PREINSTALLED_RUSTUP_MISSING"
    executable_snapshot(rustup_exe,guard._resource_sample)
    isolated=child_environment(os.environ,work/"toolchain-bootstrap")
    isolated.update(RUSTUP_HOME=str(rustup),CARGO_HOME=str(cargo),TEMP=str(work/"tmp"),TMP=str(work/"tmp"))
+   report["setupStep"]="RUST_TOOLCHAIN_INSTALL"
    guard.run(install_args(rustup_exe),env=isolated,timeout=240)
    toolbin=rustup/"toolchains/1.95.0-x86_64-pc-windows-msvc/bin"
    env.update(PATH=str(toolbin)+os.pathsep+env["PATH"],RUSTUP_TOOLCHAIN="1.95.0-x86_64-pc-windows-msvc",RUSTUP_AUTO_INSTALL="0")
+   report["setupStep"]="RUST_VERSION"
    version=guard.run([toolbin/"rustc.exe","--version","--verbose"],env=env,capture=True,timeout=15).stdout
    with provisioned_context(env,version) as env:
+    report["setupStep"]="MSVC_SETUP"
     env,setup=qualify_setup(env,work,guard);report["msvcSetup"]=setup
+    report["setupStep"]="LLD_BINDING"
     lld=rustup/"toolchains/1.95.0-x86_64-pc-windows-msvc/lib/rustlib/x86_64-pc-windows-msvc/bin/rust-lld.exe"
     initial=lld.lstat();pin={"path":str(lld),"identity":[initial.st_dev,initial.st_ino],"bytes":host_linker.SIZE,"sha256":host_linker.SHA}
     executable_snapshot(lld,guard._resource_sample,large_lld_binding=pin)
     env.update(VIBETRAM_LLD_BINDING=json.dumps(pin,separators=(",",":")),VIBETRAM_DIRECT_MSVC_LINKER=env["CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER"],CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=str(lld),CARGO_PROFILE_CI_TEST_DEBUG="1")
+    report["setupStep"]="LLD_RUNTIME"
     host_linker.verify_runtime(env,guard._resource_sample);guard.env=env
     lld_version=guard.run([lld,"-flavor","link","--version"],env=env,capture=True,timeout=15).stdout
     assert lld_version.startswith("LLD 22.1.2 "),"PINNED_LLD_VERSION"
@@ -395,6 +442,7 @@ def main():
     report["configureStep"]="SOURCE_RECHECK"
     source_check(ROOT);report["state"]="PASS_CARGO_CONFIGURE_HANDOFF";report["stage"]="COMPLETE"
  except BaseException as error:
+  if report["stage"]=="SETUP":report["setupCheck"]=setup_check(error)
   report.update(errorClass=type(error).__name__,errno=getattr(error,"errno",None),winerror=getattr(error,"winerror",None))
   raise
  finally:
