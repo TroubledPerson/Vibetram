@@ -1,0 +1,28 @@
+{
+  "name": "Vibetram read-only MSVC identity diagnostic",
+  "on": {
+    "push": {
+      "branches": [
+        "diagnostics/msvc-1452-cargo"
+      ],
+      "paths": [
+        ".github/workflows/msvc-repin-identities.yml"
+      ]
+    }
+  },
+  "permissions": {},
+  "jobs": {
+    "verify-msvc-identities": {
+      "if": "github.repository == 'TroubledPerson/Vibetram' && github.ref == 'refs/heads/diagnostics/msvc-1452-cargo'",
+      "runs-on": "windows-latest",
+      "timeout-minutes": 5,
+      "steps": [
+        {
+          "name": "Verify installed Microsoft tool identities",
+          "shell": "pwsh",
+          "run": "$ErrorActionPreference='Stop'\nif($env:ImageVersion -ne '20261213.340.1') { throw 'UNEXPECTED_RUNNER_IMAGE' }\n$bin=Join-Path $env:ProgramFiles 'Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\bin\\Hostx64\\x64'\n$paths=@((Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\\Installer\\vswhere.exe'))\n$paths+=@('cl.exe','link.exe','lib.exe' | ForEach-Object {Join-Path $bin $_})\n$expected=@{'cl.exe'='d8c46a127d398eba987caecda686ec54f8563774535d364a784aaffac7daadee';'link.exe'='5aaf9365fabd86eb2a7f3fccd85c835e1453c462a93d44270058ba583414c276';'lib.exe'='f465886ec9054770085e19cc6240c3a25c44e91e8be229af98d74b6b8c443c54'}\n$rows=@(foreach($path in $paths){\n $f=Get-Item -LiteralPath $path\n $s=Get-AuthenticodeSignature -LiteralPath $path\n if($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch '(^|,\\s*)CN=Microsoft Corporation(,|$)' -or $f.VersionInfo.CompanyName.Trim() -ne 'Microsoft Corporation'){throw 'INVALID_MICROSOFT_IDENTITY'}\n $h=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()\n if($expected.ContainsKey($f.Name) -and $expected[$f.Name] -cne $h){throw 'CANDIDATE_HASH_MISMATCH'}\n $version=$f.VersionInfo.FileVersion\n if($version -notmatch '^\\d+(\\.\\d+){3}$'){throw 'UNEXPECTED_FILE_VERSION'}\n [ordered]@{name=$f.Name;fileVersion=$version;sha256=$h}\n})\nWrite-Output ('VIBETRAM_MSVC_IDENTITIES '+(ConvertTo-Json -InputObject $rows -Compress -Depth 4))\n"
+        }
+      ]
+    }
+  }
+}
