@@ -8,7 +8,8 @@
       "paths": [
         ".github/workflows/cargo-repin-diagnostic.yml",
         "ci/qualified-msvc.json",
-        "ci/cargo_handoff_probe.py"
+        "ci/cargo_handoff_probe.py",
+        "ci/runner_preflight.py"
       ]
     }
   },

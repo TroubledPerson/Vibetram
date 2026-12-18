@@ -28,7 +28,14 @@ def disk(path):
 def main():
  assert os.name=='nt','Windows runner only'
  assert os.environ.get('GITHUB_REPOSITORY')=='TroubledPerson/Vibetram'
- assert os.environ.get('GITHUB_REF')=='refs/heads/main'
+ ref=os.environ.get('GITHUB_REF')
+ if ref=='refs/heads/diagnostics/msvc-1452-cargo':
+  from cargo_handoff_probe import allowed_entry
+  event_path=pathlib.Path(os.environ['GITHUB_EVENT_PATH']);assert event_path.stat().st_size<=1048576
+  event=json.loads(event_path.read_text(encoding='utf8'))
+  assert allowed_entry(os.environ.get('GITHUB_EVENT_NAME'),os.environ.get('GITHUB_REPOSITORY'),ref,event.get('head_commit',{}).get('message')),'ISOLATED_HANDOFF_ENTRY_REQUIRED'
+ else:
+  assert ref=='refs/heads/main'
  commit=os.environ.get('GITHUB_SHA','');assert re.fullmatch('[0-9a-f]{40}',commit)
  sdk=pathlib.Path(os.environ.get('ANDROID_HOME',r'C:\Android\android-sdk'))
  ndkroot=sdk/'ndk/30.0.16248370';ndk=ndkroot/'toolchains/llvm/prebuilt/windows-x86_64/bin';bt=sdk/'build-tools/35.0.0';platform=sdk/'platforms/android-35'
