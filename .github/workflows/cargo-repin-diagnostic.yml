@@ -1,0 +1,115 @@
+{
+  "name": "Vibetram branch-only Cargo Configure repin",
+  "on": {
+    "push": {
+      "branches": [
+        "diagnostics/msvc-1452-cargo"
+      ],
+      "paths": [
+        ".github/workflows/cargo-repin-diagnostic.yml",
+        "ci/qualified-msvc.json",
+        "ci/cargo_handoff_probe.py"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "jobs": {
+    "source-checks": {
+      "if": "github.event_name == 'push' && github.repository == 'TroubledPerson/Vibetram' && github.ref == 'refs/heads/diagnostics/msvc-1452-cargo' && contains(github.event.head_commit.message, '[cargo-handoff-msvc-1452]')",
+      "runs-on": "windows-latest",
+      "timeout-minutes": 8,
+      "steps": [
+        {
+          "uses": "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "run": "python -B ci/check_source.py"
+        },
+        {
+          "run": "python -B ci/test_msvc_pins.py"
+        },
+        {
+          "run": "python -B ci/test_cargo_handoff_probe.py"
+        }
+      ]
+    },
+    "runner-preflight": {
+      "if": "github.event_name == 'push' && github.repository == 'TroubledPerson/Vibetram' && github.ref == 'refs/heads/diagnostics/msvc-1452-cargo' && contains(github.event.head_commit.message, '[cargo-handoff-msvc-1452]')",
+      "needs": "source-checks",
+      "runs-on": "windows-latest",
+      "timeout-minutes": 15,
+      "permissions": {
+        "contents": "read"
+      },
+      "outputs": {
+        "qualified": "${{ steps.inspect.outputs.qualified }}"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "id": "inspect",
+          "run": "python -B ci/runner_preflight.py"
+        },
+        {
+          "uses": "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f",
+          "with": {
+            "name": "runner-preflight-${{ github.sha }}",
+            "path": "preflight-output/runner-preflight.json",
+            "if-no-files-found": "error",
+            "retention-days": 3
+          }
+        }
+      ]
+    },
+    "cargo-handoff-qualification": {
+      "if": "github.event_name == 'push' && github.repository == 'TroubledPerson/Vibetram' && github.ref == 'refs/heads/diagnostics/msvc-1452-cargo' && contains(github.event.head_commit.message, '[cargo-handoff-msvc-1452]')",
+      "needs": [
+        "source-checks",
+        "runner-preflight"
+      ],
+      "runs-on": "windows-latest",
+      "timeout-minutes": 12,
+      "permissions": {
+        "contents": "read"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Require verified Windows runner image",
+          "shell": "pwsh",
+          "run": "if ($env:ImageVersion -cne '20261213.340.1') { throw 'UNQUALIFIED_RUNNER_IMAGE' }"
+        },
+        {
+          "name": "Isolated Cargo build-script to pinned Perl Configure handoff; no OpenSSL objects or APK",
+          "timeout-minutes": 10,
+          "run": "python -B ci/cargo_handoff_probe.py"
+        },
+        {
+          "uses": "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f",
+          "if": "always()",
+          "with": {
+            "name": "cargo-configure-handoff-${{ github.sha }}",
+            "path": "dist/cargo-handoff/summary.json",
+            "if-no-files-found": "warn",
+            "retention-days": 3
+          }
+        }
+      ]
+    }
+  }
+}

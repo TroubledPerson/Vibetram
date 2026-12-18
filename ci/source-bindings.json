@@ -181,7 +181,7 @@
   },
   {
     "path": "ci/cargo_handoff_probe.py",
-    "sha256": "d570d5f7b0f4f25cbc880056abd585910ec9bba8032259cabad6366dd00e5102"
+    "sha256": "cb2c9446d5ffcdc01320f63a1d23f5bf4fbc27b276b0ed5076aa908fd4d5f960"
   },
   {
     "path": "ci/cargo_handoff_service.py",
@@ -293,7 +293,7 @@
   },
   {
     "path": "ci/qualified-msvc.json",
-    "sha256": "84ffff745aac7f089fa66569e832f428afacba28559bb2cedb9c3e2365aaaf0b"
+    "sha256": "0f3d8ebcb1ed79e2f35e6e3470b899653e88f296861646226822544b6ba05afb"
   },
   {
     "path": "ci/reparse_metadata.py",
@@ -337,7 +337,7 @@
   },
   {
     "path": "ci/test_cargo_handoff_probe.py",
-    "sha256": "1342c8003e7a37f60f9f811d3ddc06d0fa2a86e05cda99f38ae3e8e1168a0189"
+    "sha256": "d58441786094022aa242265fcedfdb6b4f0537f0b1fa45b13b8b319a56dca6e2"
   },
   {
     "path": "ci/test_census_original_error.py",
@@ -31782,5 +31782,9 @@
   {
     "path": "codex-rs/worktree/tests/worktree.rs",
     "sha256": "345846a7e00d5db6c569d8ca21d7483dc8ce0f2c8e90298d91ffc1da0c7d54fd"
+  },
+  {
+    "path": ".github/workflows/cargo-repin-diagnostic.yml",
+    "sha256": "472a3df91b07fa9cf35d1410441bbf8705b42103903f75596998ab2cff2414c6"
   }
 ]

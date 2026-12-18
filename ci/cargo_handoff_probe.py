@@ -9,7 +9,8 @@ FORBIDDEN=("[unsigned-trial-191]","[openssl-probe-191]","[configure-hook-only-19
  "[owned-job-probe-191]")
 SECONDS=540
 def allowed_entry(event,repo,ref,message):
- return event=="push" and repo=="TroubledPerson/Vibetram" and ref=="refs/heads/main" and type(message) is str and 0<len(message)<=16384 and MARKER in message and all(tag==MARKER for tag in re.findall(r"\[[^\]\r\n]{1,128}\]",message)) and not any(x in message for x in FORBIDDEN)
+ marker={"refs/heads/main":MARKER,"refs/heads/diagnostics/msvc-1452-cargo":"[cargo-handoff-msvc-1452]"}.get(ref)
+ return event=="push" and repo=="TroubledPerson/Vibetram" and marker is not None and type(message) is str and 0<len(message)<=16384 and marker in message and all(tag==marker for tag in re.findall(r"\[[^\]\r\n]{1,128}\]",message)) and not any(x in message for x in FORBIDDEN)
 def require_entry():
  assert os.name=="nt","WINDOWS_DIAGNOSTIC_ONLY"
  p=pathlib.Path(os.environ["GITHUB_EVENT_PATH"]);assert p.stat().st_size<=1048576,"EVENT_BOUND"

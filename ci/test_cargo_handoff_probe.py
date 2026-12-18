@@ -5,6 +5,11 @@ import cargo_handoff_probe as p
 import cargo_handoff_service as s
 GOOD={"state":"PASS_CONFIGURE_HANDOFF","makefileSHA256":"a"*64,"makefileBytes":400,"productionEnabled":False}
 class Entry(unittest.TestCase):
+ def test_diagnostic_branch_scope(self):
+  ref="refs/heads/diagnostics/msvc-1452-cargo"; marker="[cargo-handoff-msvc-1452]"; repo="TroubledPerson/Vibetram"
+  self.assertTrue(p.allowed_entry("push",repo,ref,marker))
+  for args in (("push",repo,ref,p.MARKER),("push",repo,"refs/heads/main",marker),("pull_request",repo,ref,marker),("push","other/Vibetram",ref,marker),("push",repo,ref,marker+" [unsigned-trial-191]")):
+   self.assertFalse(p.allowed_entry(*args))
  def test_exact_scope(self):self.assertTrue(p.allowed_entry("push","TroubledPerson/Vibetram","refs/heads/main",p.MARKER))
  def test_untrusted_contexts(self):
   for args in [("pull_request","TroubledPerson/Vibetram","refs/heads/main",p.MARKER),("push","other/Vibetram","refs/heads/main",p.MARKER),("push","TroubledPerson/Vibetram","refs/heads/other",p.MARKER),("push","TroubledPerson/Vibetram","refs/heads/main",None),("push","TroubledPerson/Vibetram","refs/heads/main","x"*16385+p.MARKER)]:

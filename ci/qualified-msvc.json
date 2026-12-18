@@ -1,7 +1,7 @@
 {
-  "qualifiedRun": "https://github.com/TroubledPerson/Vibetram/actions/runs/42654399508",
-  "qualifiedCommit": "79f26497cf04d1445d6563b870ef3226e8c38845",
-  "toolset": "14.51.36231",
+  "qualifiedRun": "https://github.com/TroubledPerson/Vibetram/actions/runs/50194604417",
+  "qualifiedCommit": "18be2cfdea824432fed23df0c73bb6221d04dd79",
+  "toolset": "14.52.37025",
   "sdkVersion": "10.0.26100.0",
   "setupSHA256": "a7815e85d636828e5cf70fe4235b11fcb41750896a4d2d60756b43bacaf4f0b2",
   "rustVersion": "rustc 1.95.0 (59807616e 2026-04-14)",
@@ -13,24 +13,24 @@
     },
     {
       "name": "cl.exe",
-      "fileVersion": "19.51.36260.0",
-      "sha256": "b0a1818ebae6da7f18230a84e76ce839212584ac4c2ab55b97a0d5268085da57"
+      "fileVersion": "19.52.37032.0",
+      "sha256": "d8c46a127d398eba987caecda686ec54f8563774535d364a784aaffac7daadee"
     },
     {
       "name": "link.exe",
-      "fileVersion": "14.51.36260.0",
-      "sha256": "a8c42e25c91ca2453e1110540ac08f0fc12d7539454a11b9af8baeecb469837d"
+      "fileVersion": "14.52.37032.0",
+      "sha256": "5aaf9365fabd86eb2a7f3fccd85c835e1453c462a93d44270058ba583414c276"
     },
     {
       "name": "lib.exe",
-      "fileVersion": "14.51.36260.0",
-      "sha256": "d8dae02a50c7571c6c0ea5cd7a853830aaca8fad13f8f4be147828d51dd4adec"
+      "fileVersion": "14.52.37032.0",
+      "sha256": "f465886ec9054770085e19cc6240c3a25c44e91e8be229af98d74b6b8c443c54"
     }
   ],
   "libraryInputs": [
     {
       "relative": "lib\\x64\\libcmt.lib",
-      "sha256": "d4cc4c224455825dec1669f9ad6a9872a4f5b37ed1daae1fd0b9044d7650d908"
+      "sha256": "3e31fc7708c00abdc5f3af055e09b56c846f703754ca85666a4d3493ed2434e8"
     },
     {
       "relative": "Lib\\10.0.26100.0\\um\\x64\\kernel32.lib",
@@ -42,7 +42,7 @@
     },
     {
       "relative": "include\\vcruntime.h",
-      "sha256": "8a6e89fe85c66162d62c772d02367ae2e6530f1faaaa8d099427698a689bac7f"
+      "sha256": "8023e67ff61a073832dcce1c477b5b14837e52714e62c758f690c7e7a3be98de"
     },
     {
       "relative": "Include\\10.0.26100.0\\ucrt\\stdio.h",
