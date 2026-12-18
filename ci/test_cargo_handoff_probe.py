@@ -99,6 +99,15 @@ class Privacy(unittest.TestCase):
   report={"state":"FAILED_CLOSED","stage":"SETUP","raw":r"D:\SECRET","toolchain":{"rust":"1.95.0","raw":r"D:\SECRET"}}
   monitor={"commands":[{"stage":1,"exit":0,"raw":r"D:\SECRET","ownedJobTeardown":{"activeMembers":0,"processTreeExitIndependentlyVerified":True,"raw":r"D:\SECRET"}}],"raw":r"D:\SECRET"}
   data=p.sanitized_summary(report,monitor);self.assertNotIn(b"SECRET",data);self.assertTrue(json.loads(data)["allRecordedJobsEmpty"])
+ def test_perl_diagnostics_are_bounded_and_stage_scoped(self):
+  for step in ("INPUTS","EXECUTABLE_HASH","RUNTIME_QUALIFICATION","SELECTION","PRIMITIVES"):
+   data=json.loads(p.sanitized_summary({"stage":"PINNED_PERL_RUNTIME","perlStep":step,"perlExecutableSHA256":"a"*64},{}))
+   self.assertEqual(data["perlStep"],step)
+   self.assertEqual(data["perlExecutableSHA256"],"a"*64)
+  for stage,step,digest in (("PINNED_PERL_RUNTIME","secret","secret"),("CARGO_CONFIGURE","INPUTS","a"*64)):
+   data=json.loads(p.sanitized_summary({"stage":stage,"perlStep":step,"perlExecutableSHA256":digest},{}))
+   self.assertNotIn("perlStep",data)
+   self.assertNotIn("perlExecutableSHA256",data)
  def test_unknown_cleanup_not_claimed_empty(self):
   for monitor in ({},{"commands":[{"stage":1,"exit":1}]},{"commands":[{"ownedJobTeardown":{"activeMembers":1,"processTreeExitIndependentlyVerified":True}}]}):
    self.assertFalse(json.loads(p.sanitized_summary({},monitor))["allRecordedJobsEmpty"])

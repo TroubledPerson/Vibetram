@@ -204,6 +204,11 @@ def sanitized_summary(report,monitor):
   check=report.get("setupCheck")
   if step in SETUP_STEPS:result["setupStep"]=step
   if check in SETUP_CHECKS:result["setupCheck"]=check
+ if result["stage"]=="PINNED_PERL_RUNTIME":
+  step=report.get("perlStep")
+  if step in ("INPUTS","EXECUTABLE_HASH","RUNTIME_QUALIFICATION","SELECTION","PRIMITIVES"):result["perlStep"]=step
+  digest=report.get("perlExecutableSHA256")
+  if type(digest) is str and re.fullmatch("[a-f0-9]{64}",digest):result["perlExecutableSHA256"]=digest
  def typed(source,keys):
   out={}
   for name,kind in keys.items():
@@ -406,18 +411,23 @@ def main():
     rust=work/"host-contract.rs";rust.write_text("fn main() {}\n",encoding="ascii")
     exe=work/"host-contract.exe";arguments=host_linker.tiny_rust_arguments(rust,exe,env);arguments[0]=str(toolbin/"rustc.exe")
     guard.run(arguments,env=env,timeout=60);report["rustHostContract"]=pe_debug(exe)
-    report["stage"]="PINNED_PERL_RUNTIME"
+    report["stage"]="PINNED_PERL_RUNTIME";report["perlStep"]="INPUTS"
     guard.run([sys.executable,"-B",ROOT/"ci/openssl_probe.py","--materialize",work],env=env,timeout=90)
     source=work/"crate"/PREFIX/"openssl"
     perl=pathlib.Path(r"C:\Program Files\Git\usr\bin\perl.exe")
-    row=executable_snapshot(perl,guard._resource_sample);assert row["sha256"]==perl_overlay.GIT_PERL_SHA,"PINNED_PERL_CHANGED"
+    report["perlStep"]="EXECUTABLE_HASH"
+    row=executable_snapshot(perl,guard._resource_sample);report["perlExecutableSHA256"]=row["sha256"]
+    assert row["sha256"]==perl_overlay.GIT_PERL_SHA,"PINNED_PERL_CHANGED"
+    report["perlStep"]="RUNTIME_QUALIFICATION"
     env.update(VIBETRAM_OPENSSL_CARGO_BRIDGE="1")
     previous=perl_prerequisites.CANDIDATES
     try:
      perl_prerequisites.CANDIDATES=(("Git for Windows",perl),)
      selected,env,_=perl_overlay.qualify_prepared_runtime(guard,env,work,out,source,configure=False,cargo_commands=True)
     finally:perl_prerequisites.CANDIDATES=previous
+    report["perlStep"]="SELECTION"
     assert pathlib.Path(selected["path"])==perl and selected["sha256"]==perl_overlay.GIT_PERL_SHA,"PINNED_PERL_SELECTION"
+    report["perlStep"]="PRIMITIVES"
     prerequisite='use Config;use JSON::PP;use Fcntl qw(O_NOFOLLOW);use Time::HiRes ();die "WIDTH" unless $Config{ivsize}==8;die "PID" unless Cygwin::pid_to_winpid($$)>0;print JSON::PP->new->encode({state=>"PASS",version=>sprintf("%vd",$^V),nofollow=>0+O_NOFOLLOW});'
     metadata=json.loads(guard.run([perl,"-e",prerequisite],env=env,capture=True,timeout=15).stdout)
     assert metadata=={"state":"PASS","version":"5.42.3","nofollow":metadata.get("nofollow")} and type(metadata["nofollow"]) is int and metadata["nofollow"]>0,"PINNED_PERL_PRIMITIVES"
