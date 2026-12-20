@@ -159,6 +159,16 @@ class Privacy(unittest.TestCase):
   worker["failureDiagnostic"]["code"]="HANDOFF_PRIVATE_VALUE"
   self.assertNotIn("code",p.cargo_companion_failure(adapter))
   self.assertEqual(p.sanitize_companion_failure({"receipt":"UNAVAILABLE","winerror":True}),{"receipt":"UNAVAILABLE"})
+ def test_cargo_categories_require_verified_cargo_stage_and_omit_log_text(self):
+  failure={"tool":"cargo.exe","failedStage":24,"processTreeExitIndependentlyVerified":True,"stderrTail":"error: failed to run custom build command for PRIVATE"}
+  self.assertEqual(p.cargo_command_categories(failure,24),["BUILD_SCRIPT_FAILED"])
+  self.assertEqual(p.cargo_command_categories(failure,25),[])
+  self.assertEqual(p.cargo_command_categories(dict(failure,processTreeExitIndependentlyVerified=False),24),[])
+  self.assertEqual(p.cargo_command_categories(dict(failure,stderrTail="x"*16001),24),[])
+  report={"state":"FAILED_CLOSED","stage":"CARGO_CONFIGURE","configureStep":"CARGO_CHECK","cargoCommandCategories":["BUILD_SCRIPT_FAILED","PRIVATE"]}
+  data=p.sanitized_summary(report,{})
+  self.assertEqual(json.loads(data)["cargoCommandCategories"],["BUILD_SCRIPT_FAILED"])
+  self.assertNotIn(b"PRIVATE",data)
  def test_unknown_cleanup_not_claimed_empty(self):
   for monitor in ({},{"commands":[{"stage":1,"exit":1}]},{"commands":[{"ownedJobTeardown":{"activeMembers":1,"processTreeExitIndependentlyVerified":True}}]}):
    self.assertFalse(json.loads(p.sanitized_summary({},monitor))["allRecordedJobsEmpty"])

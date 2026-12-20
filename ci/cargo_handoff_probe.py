@@ -281,14 +281,47 @@ def cargo_companion_failure(adapter):
   "code":diag.get("code"),"errno":diag.get("errno"),"winerror":diag.get("winerror"),
  })
 
+CARGO_ERROR_SIGNATURES=(
+ ("MISSING_TARGET_STDLIB",r"can't find crate for .(?:std|core)."),
+ ("MSVC_LINK_FAILED",r"linking with .[^\r\n]{0,250}(?:link|rust-lld)\.exe. failed"),
+ ("BUILD_SCRIPT_FAILED",r"failed to run custom build command for"),
+ ("MANIFEST_INVALID",r"failed to parse manifest"),
+ ("LOCKFILE_INVALID",r"lock file needs to be updated|failed to parse lock file"),
+ ("RUSTC_PROBE_FAILED",r"failed to run .?rustc.? to learn about target-specific information"),
+ ("OFFLINE_DEPENDENCY_MISSING",r"no matching package named"),
+ ("PERL_HANDOFF_FAILED",r"VIBETRAM_CONFIGURE_HANDOFF_FAILED"),
+)
+def cargo_command_categories(failure,stage):
+ # Keep only fixed strings from the guard's bounded, already-collected tails.
+ if type(failure) is not dict or failure.get("tool")!="cargo.exe" or failure.get("failedStage")!=stage:return []
+ if failure.get("processTreeExitIndependentlyVerified") is not True:return []
+ tails=[failure.get(k,"") for k in ("stdoutTail","stderrTail")]
+ if any(type(value) is not str or len(value)>16000 for value in tails):return []
+ joined="\n".join(tails)
+ return [key for key,pattern in CARGO_ERROR_SIGNATURES if re.search(pattern,joined,re.IGNORECASE)]
+
+def cargo_command_failure(guard,stage):
+ if guard.count!=stage:return []
+ try:
+  path=guard.work/"failure-summary.json"
+  st=path.lstat()
+  if not stat.S_ISREG(st.st_mode) or getattr(st,"st_file_attributes",0)&0x400 or not 0<st.st_size<=524288:return []
+  with path.open("rb") as stream:raw=stream.read(524289)
+  if len(raw)!=st.st_size:return []
+  return cargo_command_categories(json.loads(raw),stage)
+ except (OSError,ValueError):
+  return []
+
 @contextlib.contextmanager
-def record_cargo_failure(report,adapter=None):
+def record_cargo_failure(report,adapter=None,guard=None):
+ stage=None if guard is None else guard.count+1
  # The NDK metadata lease summarizes callback failures. Keep the original
  # location before that wrapper substitutes its own failure.
  try:yield
  except Exception as error:
   report["cargoFailureSite"]=cargo_failure_site(error)
   if adapter is not None:report["cargoCompanionFailure"]=cargo_companion_failure(adapter)
+  if guard is not None:report["cargoCommandCategories"]=cargo_command_failure(guard,stage)
   raise
 
 def sanitized_summary(report,monitor):
@@ -306,6 +339,9 @@ def sanitized_summary(report,monitor):
  if result["stage"]=="CARGO_CONFIGURE" and step=="CARGO_CHECK" and result["state"]=="FAILED_CLOSED":
   worker=sanitize_companion_failure(report.get("cargoCompanionFailure"))
   if worker is not None:result["cargoCompanionFailure"]=worker
+  categories=report.get("cargoCommandCategories")
+  if type(categories) is list and len(categories)<=len(CARGO_ERROR_SIGNATURES):
+   result["cargoCommandCategories"]=[key for key,_ in CARGO_ERROR_SIGNATURES if key in categories]
   site=report.get("cargoFailureSite")
   if type(site) is tuple and len(site)==2 and type(site[0]) is str and site[0] in CARGO_FAILURE_MODULES and type(site[1]) is int and 1<=site[1]<=10000:
    result["cargoFailureSite"]={"module":site[0],"line":site[1]}
@@ -572,7 +608,7 @@ def main():
      qualified,adapter=prepare_candidate(env,work,module,scripts,mode="qualification",sample=guard._resource_sample)
      guard.env=qualified
      report["configureStep"]="CARGO_CHECK"
-     with record_cargo_failure(report,adapter):
+     with record_cargo_failure(report,adapter,guard):
       result=guard.run([toolbin/"cargo.exe","check","--offline","--locked","--jobs","2","--profile","ci-test","--target","aarch64-linux-android","--message-format=json-render-diagnostics"],cwd=fixture,env=qualified,capture=True,timeout=120,configure_handoff=adapter)
      report["configureStep"]="RECEIPT"
      receipts=list((work/"target/aarch64-linux-android/ci-test/build").glob("openssl-sys-*/out/handoff-result.json"))
