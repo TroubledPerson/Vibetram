@@ -1,0 +1,243 @@
+{
+  "name": "Vibetram branch-only unsigned Android qualification",
+  "on": {
+    "push": {
+      "branches": [
+        "qualification/unsigned-android-191"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "branch-unsigned-${{ github.ref }}",
+    "cancel-in-progress": false
+  },
+  "jobs": {
+    "source-checks": {
+      "runs-on": "windows-latest",
+      "timeout-minutes": 10,
+      "permissions": {
+        "contents": "read"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "run": "python -B ci/test_branch_unsigned_entry.py"
+        },
+        {
+          "run": "python -B ci/test_source_policy.py"
+        },
+        {
+          "run": "python -B ci/test_configure_hook_probe.py"
+        },
+        {
+          "run": "python -B ci/check_source.py"
+        },
+        {
+          "run": "python -B ci/test_runner_preflight.py"
+        },
+        {
+          "run": "python -B ci/test_provision_rust.py"
+        },
+        {
+          "run": "python -B ci/test_build_guard.py"
+        },
+        {
+          "run": "python -B ci/test_lock_diagnostic.py"
+        },
+        {
+          "run": "python -B ci/test_lock_repair.py"
+        },
+        {
+          "run": "python -B ci/test_msvc_env.py"
+        },
+        {
+          "run": "python -B ci/test_reparse_metadata.py"
+        },
+        {
+          "run": "python -B ci/test_alias_accounting.py"
+        },
+        {
+          "run": "python -B ci/test_msvc_pins.py"
+        },
+        {
+          "run": "python -B ci/test_scratch_snapshot.py"
+        },
+        {
+          "run": "python -B ci/test_tmp_file_snapshot.py"
+        },
+        {
+          "run": "python -B ci/test_scan_efficiency.py"
+        },
+        {
+          "run": "python -B ci/test_ordinary_churn.py"
+        },
+        {
+          "run": "python -B ci/test_census_supervision.py"
+        },
+        {
+          "run": "python -B -m unittest discover -s ci -p test_census_original_error.py"
+        },
+        {
+          "run": "python -B ci/test_fixture_privacy.py"
+        },
+        {
+          "run": "python -B ci/test_openssl_probe.py"
+        },
+        {
+          "run": "python -B ci/test_ndk_input_metadata.py"
+        },
+        {
+          "run": "python -B ci/test_perl_prerequisites.py"
+        },
+        {
+          "run": "python -B ci/test_perl_overlay.py"
+        },
+        {
+          "run": "python -B ci/test_perl_path_probe.py"
+        },
+        {
+          "run": "python -B ci/test_runtime_report.py"
+        },
+        {
+          "run": "python -B ci/test_owned_job_probe.py"
+        },
+        {
+          "run": "python -B ci/test_lld_probe.py"
+        },
+        {
+          "run": "python -B ci/test_lld_binding.py"
+        },
+        {
+          "run": "python -B ci/test_ndk_linker.py"
+        },
+        {
+          "run": "python -B ci/test_ndk_compilers.py"
+        },
+        {
+          "run": "python -B ci/test_tool_metadata_probe.py"
+        },
+        {
+          "run": "python -B ci/test_host_linker.py"
+        },
+        {
+          "run": "python -B ci/test_archive_lifecycle.py"
+        },
+        {
+          "run": "python -B ci/test_cargo_configure_handoff.py"
+        },
+        {
+          "run": "python -B ci/test_cargo_handoff_integration.py"
+        },
+        {
+          "run": "python -B ci/test_cargo_handoff_install.py"
+        },
+        {
+          "run": "python -B ci/test_cargo_handoff_probe.py"
+        }
+      ],
+      "if": "github.event_name == 'push' && github.repository == 'TroubledPerson/Vibetram' && github.ref == 'refs/heads/qualification/unsigned-android-191' && github.event.head_commit.message == 'Qualify Vibetram unsigned Android [branch-unsigned-trial-191]'"
+    },
+    "lock-diagnostic": {
+      "if": "github.event_name == 'push' && github.repository == 'TroubledPerson/Vibetram' && github.ref == 'refs/heads/qualification/unsigned-android-191' && github.event.head_commit.message == 'Qualify Vibetram unsigned Android [branch-unsigned-trial-191]'",
+      "needs": "source-checks",
+      "runs-on": "windows-latest",
+      "timeout-minutes": 25,
+      "permissions": {
+        "contents": "read"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Provision pinned metadata toolchain",
+          "timeout-minutes": 12,
+          "run": "python -B ci/provision_rust.py"
+        },
+        {
+          "name": "Require this diagnostic VM prerequisites",
+          "run": "python -B ci/runner_preflight.py --require-qualified"
+        },
+        {
+          "name": "No-compile disposable lock and pinned-link diagnosis",
+          "timeout-minutes": 12,
+          "run": "python -B ci/lock_diagnostic.py"
+        },
+        {
+          "uses": "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f",
+          "if": "always()",
+          "with": {
+            "name": "lock-diagnostic-${{ github.sha }}",
+            "path": "lock-diagnostic-output/*\npreflight-output/*.json\nprovision-output/*.json",
+            "if-no-files-found": "warn",
+            "retention-days": 3
+          }
+        }
+      ]
+    },
+    "unsigned-qualification": {
+      "if": "github.event_name == 'push' && github.repository == 'TroubledPerson/Vibetram' && github.ref == 'refs/heads/qualification/unsigned-android-191' && github.event.head_commit.message == 'Qualify Vibetram unsigned Android [branch-unsigned-trial-191]'",
+      "needs": [
+        "source-checks",
+        "lock-diagnostic"
+      ],
+      "runs-on": "windows-latest",
+      "timeout-minutes": 120,
+      "permissions": {
+        "contents": "read"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Provision exact Rust in this build VM",
+          "timeout-minutes": 12,
+          "run": "python -B ci/provision_rust.py"
+        },
+        {
+          "name": "Require this build VM prerequisites",
+          "run": "python -B ci/runner_preflight.py --require-qualified"
+        },
+        {
+          "name": "Bounded unsigned clean build and offline checks",
+          "timeout-minutes": 95,
+          "run": "python -B ci/cloud_build.py"
+        },
+        {
+          "uses": "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f",
+          "with": {
+            "name": "offline-unsigned-${{ github.sha }}",
+            "path": "dist/Vibetram-Alpha-1.91-Android-UNSIGNED.apk\ndist/provenance.json",
+            "if-no-files-found": "error",
+            "retention-days": 3
+          }
+        },
+        {
+          "uses": "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f",
+          "if": "always()",
+          "with": {
+            "name": "unsigned-audit-${{ github.sha }}",
+            "path": "preflight-output/*.json\nprovision-output/*.json\nci-work/failure-summary.json\nci-work/compiled-dependency-notice-check.json\nci-work/trial-progress.json\nci-work/msvc-qualification.json\ndist/runtime-qualification.json\ndist/runtime-evidence/*.json\ndist/make-link-qualification.json\ndist/actual-configure.json",
+            "if-no-files-found": "warn",
+            "retention-days": 3
+          }
+        }
+      ]
+    }
+  }
+}

@@ -42,12 +42,17 @@ def notice_closure(cargo_text,lock):
  return list(result.values())
 def main(overlay_probe=False,configure_probe=False,make_probe=False):
  global GUARD,ENV
- assert os.name=='nt' and os.environ.get('GITHUB_REPOSITORY')=='TroubledPerson/Vibetram' and os.environ.get('GITHUB_REF')=='refs/heads/main'
- assert os.environ.get('GITHUB_EVENT_NAME')=='push'
- event=json.loads(pathlib.Path(os.environ['GITHUB_EVENT_PATH']).read_text(encoding='utf-8'))
- assert sum(map(bool,(overlay_probe,configure_probe,make_probe)))<=1,'AMBIGUOUS_PROBE_MODE'
- if overlay_probe or configure_probe or make_probe:assert '[overlay-probe-191]' in event['head_commit']['message']
- else:assert '[unsigned-trial-191]' in event['head_commit']['message']
+ from branch_unsigned_entry import BRANCH,require_branch_entry
+ if os.environ.get('GITHUB_REF')==BRANCH:
+  require_branch_entry()
+  assert not (overlay_probe or configure_probe or make_probe),'BRANCH_BUILD_ONLY'
+ else:
+  assert os.name=='nt' and os.environ.get('GITHUB_REPOSITORY')=='TroubledPerson/Vibetram' and os.environ.get('GITHUB_REF')=='refs/heads/main'
+  assert os.environ.get('GITHUB_EVENT_NAME')=='push'
+  event=json.loads(pathlib.Path(os.environ['GITHUB_EVENT_PATH']).read_text(encoding='utf-8'))
+  assert sum(map(bool,(overlay_probe,configure_probe,make_probe)))<=1,'AMBIGUOUS_PROBE_MODE'
+  if overlay_probe or configure_probe or make_probe:assert '[overlay-probe-191]' in event['head_commit']['message']
+  else:assert '[unsigned-trial-191]' in event['head_commit']['message']
  source_check(ROOT);assert not WORK.exists() and not OUT.exists(),'PRESERVE_EXISTING_PARTIALS'
  assert shutil.disk_usage(ROOT).free>=MIN_FREE+MAX_OUTPUT,'INITIAL_104_GIB_TRIAL_RESERVATION_REQUIRED'
  commit=os.environ['GITHUB_SHA'];assert re.fullmatch('[0-9a-f]{40}',commit)

@@ -29,7 +29,10 @@ def main():
  assert os.name=='nt','Windows runner only'
  assert os.environ.get('GITHUB_REPOSITORY')=='TroubledPerson/Vibetram'
  ref=os.environ.get('GITHUB_REF')
- if ref=='refs/heads/diagnostics/msvc-1452-cargo':
+ from branch_unsigned_entry import BRANCH,require_branch_entry
+ if ref==BRANCH:
+  require_branch_entry()
+ elif ref=='refs/heads/diagnostics/msvc-1452-cargo':
   from cargo_handoff_probe import allowed_entry
   event_path=pathlib.Path(os.environ['GITHUB_EVENT_PATH']);assert event_path.stat().st_size<=1048576
   event=json.loads(event_path.read_text(encoding='utf8'))
