@@ -82,6 +82,20 @@ class WorkerEvidence(unittest.TestCase):
    row=s.bounded_worker_report(self.encode(dict(self.report(),site=bad)))
    self.assertIsNone(row["site"])
    self.assertNotIn("site",p.sanitize_companion_failure({"receipt":"RETAINED","site":bad}))
+ def test_worker_restores_only_canonical_android_identity_keys(self):
+  from cargo_handoff_worker import worker_identity_environment
+  import ndk_compilers as ndk
+  canonical={"CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER":str(ndk.PATHS["clang.exe"]),"CC_aarch64_linux_android":str(ndk.PATHS["clang.exe"]),"CXX_aarch64_linux_android":str(ndk.PATHS["clang++.exe"]),"CFLAGS_aarch64_linux_android":"--target=aarch64-linux-android29","CXXFLAGS_aarch64_linux_android":"--target=aarch64-linux-android29","UNRELATED":"keep"}
+  windows={key.upper():value for key,value in canonical.items()}
+  self.assertEqual(worker_identity_environment(windows),canonical)
+  self.assertEqual(worker_identity_environment(canonical),canonical)
+  self.assertIn("CC_AARCH64_LINUX_ANDROID",windows)
+  with patch.object(ndk.ndk,"environment"):
+   ndk.environment(worker_identity_environment(windows))
+   for key,label in (("CC_AARCH64_LINUX_ANDROID","NDK_COMPILER_TARGET_ROLE"),("CFLAGS_AARCH64_LINUX_ANDROID","NDK_COMPILER_TARGET_FLAGS")):
+    with self.subTest(key=key),self.assertRaisesRegex(AssertionError,label):
+     ndk.environment(worker_identity_environment(dict(windows,**{key:"WRONG"})))
+  with self.assertRaisesRegex(AssertionError,"HANDOFF_ENV_KEY_CONFLICT"):worker_identity_environment(dict(windows,CC_aarch64_linux_android="wrong"))
  def test_bounds_duplicate_unknown_nonfinite(self):
   for value in (b"",b" "*4097,b'{"state":"FAILED","state":"PASS"}',b'{"x":NaN}',b'[]',b'null'):
    with self.subTest(value=value[:30]),self.assertRaises((AssertionError,ValueError,TypeError)):s.bounded_worker_report(value)

@@ -24,6 +24,19 @@ def member(api,job,pid,created=None):
   return h,row
  except BaseException:
   api.close(h);raise
+ANDROID_IDENTITY_KEYS=("CC_aarch64_linux_android","CXX_aarch64_linux_android","CFLAGS_aarch64_linux_android","CXXFLAGS_aarch64_linux_android")
+def worker_identity_environment(source):
+ # os.environ handles case-insensitive lookups on Windows but copying it to
+ # dict loses that behavior. Restore only these canonical lookup names for the
+ # existing Android identity validators. Nothing is forwarded to a child.
+ env=dict(source)
+ for key in ANDROID_IDENTITY_KEYS:
+  alias=key.upper()
+  if alias in env:
+   need(key not in env or env[key]==env[alias],"HANDOFF_ENV_KEY_CONFLICT")
+   env[key]=env.pop(alias)
+ return env
+
 def verify_parent(api,job,path,digest,env):
  from process_image import remember
  view=SimpleNamespace(api=api,job=job,closed=False,image_evidence={},image_failures={})
@@ -64,7 +77,7 @@ def run_worker(descriptor):
      source_scope(work,request["source"],request["prefix"],request["target"])
      held,row=member(api,job,request["nativePID"])
      try:
-      parent=ParentLease(api,job,row["pid"],row["creationFiletime"],verify_parent(api,job,spec["parentImage"],spec["parentImageSHA256"],dict(os.environ)))
+      parent=ParentLease(api,job,row["pid"],row["creationFiletime"],verify_parent(api,job,spec["parentImage"],spec["parentImageSHA256"],worker_identity_environment(os.environ)))
      finally:api.close(held)
      session=Session(work,nonce,parent,pins=spec["pins"],fixture=spec["fixture"],sample=root_check)
      body=dict(request);del body["nativePID"];ack=session.request(body);reply.put(ack,1);sequence=2;pulse("LEASED")
