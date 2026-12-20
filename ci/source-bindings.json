@@ -333,7 +333,7 @@
   },
   {
     "path": "ci/test_cargo_handoff_integration.py",
-    "sha256": "989807257337d99911b6e4f8f89e03088493d71528d65820eed2c4823e969711"
+    "sha256": "0a47635927dcce57523c88dfde73f346c46adad75ba5ba6af16ccbd4d7611c4f"
   },
   {
     "path": "ci/test_cargo_handoff_probe.py",

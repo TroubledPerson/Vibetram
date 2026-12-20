@@ -185,6 +185,16 @@ print(json.dumps({'state':'PASS' if ok else 'FAILED','queryOnly':True,'notInSour
    while p.poll() is None:
     RESOURCE();self.assertLess(time.monotonic(),end);p.observe();time.sleep(.01)
    self.assertEqual(p.returncode,0)
+   # These two fixtures cannot start descendants. Windows may signal the root
+   # before the job's active accounting catches up. Wait only within the
+   # existing test deadline and still require the independent finish proof.
+   while True:
+    RESOURCE();self.assertLess(time.monotonic(),end,"NATIVE_TEST_JOB_ACCOUNTING_DEADLINE")
+    rows=p.observe();active=p.api.active_count(p.job)
+    self.assertTrue(all(row["pid"]==p.initial["pid"] and row["exited"] for row in rows),"NATIVE_TEST_UNEXPECTED_JOB_MEMBER")
+    self.assertIn(active,(0,1),"NATIVE_TEST_UNEXPECTED_JOB_COUNT")
+    if not rows and active==0:break
+    time.sleep(.01)
    proof=p.finish(False);self.assertEqual(proof["activeMembers"],0);self.assertTrue(proof["processTreeExitIndependentlyVerified"]);proofs.append(proof)
   try:
    a=cs.OwnedProcess();a.start([sys.executable,"-B","-c",actor],os.getcwd(),env,pipes=True,image_capture=capture)
