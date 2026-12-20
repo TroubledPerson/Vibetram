@@ -224,13 +224,71 @@ def cargo_fixture_environment(env,report):
  assert 0<len(result)<=92,"CARGO_FIXTURE_ENVIRONMENT_BUDGET"
  return result
 
+COMPANION_FAILURE_CODES=(
+ "HANDOFF_BEGIN_SCHEMA","HANDOFF_BRIDGE_REQUIRED","HANDOFF_CARGO_COMMAND",
+ "HANDOFF_CARGO_PREFIX","HANDOFF_CARGO_SOURCE","HANDOFF_COMMAND_BINDING",
+ "HANDOFF_COMPANION_CLEANUP","HANDOFF_DESCRIPTOR_MISSING","HANDOFF_DESCRIPTOR_SCHEMA",
+ "HANDOFF_DESCRIPTOR_SCOPE","HANDOFF_DUP_IDENTITY","HANDOFF_DUP_IDENTITY_CHANGED",
+ "HANDOFF_DUP_JOB","HANDOFF_DUP_OWNERSHIP","HANDOFF_END_SCHEMA",
+ "HANDOFF_EXPECTED_SEQUENCE","HANDOFF_FAILURE_CLOSE","HANDOFF_FINAL_CLOSE",
+ "HANDOFF_FIXED_PERL_PIN","HANDOFF_FIXTURE_DISABLED","HANDOFF_FRAME_BOUND",
+ "HANDOFF_FRAME_HASH","HANDOFF_FRAME_OBJECT","HANDOFF_FRAME_SCOPE",
+ "HANDOFF_FRAME_SEQUENCE","HANDOFF_HEADER","HANDOFF_HEADER_BOUND",
+ "HANDOFF_HEADER_FORMAT","HANDOFF_HEADER_VALUES","HANDOFF_HELPER_IDENTITY",
+ "HANDOFF_INPUT_CHANGED","HANDOFF_INPUT_CLOSE","HANDOFF_INPUT_CLOSED",
+ "HANDOFF_INPUT_HASH","HANDOFF_INPUT_SIZE","HANDOFF_LATCHED_OR_CLOSED",
+ "HANDOFF_LEASE_DEADLINE","HANDOFF_MAKEFILE_BOUND","HANDOFF_MAKEFILE_SIZE",
+ "HANDOFF_MEMBER_CREATION","HANDOFF_MEMBER_NOT_OWNED","HANDOFF_NATIVE_BEGIN",
+ "HANDOFF_NONCE","HANDOFF_NOT_EXERCISED","HANDOFF_NO_PRODUCTION_ENTRY",
+ "HANDOFF_OUTPUT_ABSENCE_UNKNOWN","HANDOFF_OUTPUT_CHANGED","HANDOFF_OUTPUT_CLOSE",
+ "HANDOFF_PARENT_CLOSE","HANDOFF_PARENT_CLOSED","HANDOFF_PARENT_EXIT_OR_CHANGE",
+ "HANDOFF_PARENT_IDENTITY","HANDOFF_PARENT_IMAGE","HANDOFF_PARENT_IMAGE_PIN",
+ "HANDOFF_PARENT_NOT_OWNED","HANDOFF_PARENT_TOKEN","HANDOFF_PATH_BOUND",
+ "HANDOFF_PATH_CANONICAL","HANDOFF_PATH_COMPONENT","HANDOFF_PREEXISTING_MAKEFILE",
+ "HANDOFF_PREPARE_CLEANUP","HANDOFF_PRODUCTION_ACTIVATION_DISABLED","HANDOFF_QUERY_HANDLE_SELF_CYCLE",
+ "HANDOFF_READBACK","HANDOFF_REENTRY","HANDOFF_REQUEST_NONCE",
+ "HANDOFF_ROOT_EXITED_EARLY","HANDOFF_ROOT_IDENTITY","HANDOFF_ROOT_JOB",
+ "HANDOFF_SEPARATE_COMPANION_JOB","HANDOFF_SLOT_CLOSE","HANDOFF_SLOT_CLOSED",
+ "HANDOFF_SLOT_REPLACED","HANDOFF_SLOT_SHORT_READ","HANDOFF_SLOT_SHORT_WRITE",
+ "HANDOFF_SLOT_SIZE","HANDOFF_STOP_INCOMPLETE","HANDOFF_TARGET_SCOPE",
+ "HANDOFF_TEST_PINS_DISABLED","HANDOFF_UNBOUND_COMMAND","HANDOFF_UNREVIEWED_ENV",
+ "HANDOFF_WORKER_DEADLINE","HANDOFF_WRITE_BOUND",
+)
+def sanitize_companion_failure(data):
+ if type(data) is not dict:return None
+ state=data.get("receipt")
+ if type(state) is not str or state not in ("RETAINED","REJECTED","UNAVAILABLE"):return None
+ row={"receipt":state}
+ label=data.get("code")
+ if state=="RETAINED" and type(label) is str and label in COMPANION_FAILURE_CODES:row["code"]=label
+ for name in ("exit","errno","winerror"):
+  value=data.get(name)
+  if type(value) is int and -2147483648<=value<=4294967295:row[name]=value
+ return row
+
+def cargo_companion_failure(adapter):
+ # Consume only the worker receipt already parsed by the existing supervisor.
+ companion=getattr(getattr(adapter.service,"service",None),"proof",None)
+ service=getattr(adapter.service,"service",None)
+ error=getattr(service,"error",None)
+ worker=companion.get("workerReport") if type(companion) is dict else None
+ if type(worker) is not dict:worker={}
+ diag=worker.get("failureDiagnostic")
+ if type(diag) is not dict:diag={}
+ return sanitize_companion_failure({
+  "receipt":worker.get("failureDiagnosticState","UNAVAILABLE"),
+  "exit":error.get("exit") if type(error) is dict and error.get("state")=="WORKER_EXITED" else None,
+  "code":diag.get("code"),"errno":diag.get("errno"),"winerror":diag.get("winerror"),
+ })
+
 @contextlib.contextmanager
-def record_cargo_failure(report):
+def record_cargo_failure(report,adapter=None):
  # The NDK metadata lease summarizes callback failures. Keep the original
  # location before that wrapper substitutes its own failure.
  try:yield
  except Exception as error:
   report["cargoFailureSite"]=cargo_failure_site(error)
+  if adapter is not None:report["cargoCompanionFailure"]=cargo_companion_failure(adapter)
   raise
 
 def sanitized_summary(report,monitor):
@@ -246,6 +304,8 @@ def sanitized_summary(report,monitor):
   if type(counts) is dict and all(type(counts.get(k)) is int for k in ("before","after")) and 0<counts["after"]<=counts["before"]<=512:
    result["cargoEnvironmentCount"]={k:counts[k] for k in ("before","after")}
  if result["stage"]=="CARGO_CONFIGURE" and step=="CARGO_CHECK" and result["state"]=="FAILED_CLOSED":
+  worker=sanitize_companion_failure(report.get("cargoCompanionFailure"))
+  if worker is not None:result["cargoCompanionFailure"]=worker
   site=report.get("cargoFailureSite")
   if type(site) is tuple and len(site)==2 and type(site[0]) is str and site[0] in CARGO_FAILURE_MODULES and type(site[1]) is int and 1<=site[1]<=10000:
    result["cargoFailureSite"]={"module":site[0],"line":site[1]}
@@ -512,7 +572,7 @@ def main():
      qualified,adapter=prepare_candidate(env,work,module,scripts,mode="qualification",sample=guard._resource_sample)
      guard.env=qualified
      report["configureStep"]="CARGO_CHECK"
-     with record_cargo_failure(report):
+     with record_cargo_failure(report,adapter):
       result=guard.run([toolbin/"cargo.exe","check","--offline","--locked","--jobs","2","--profile","ci-test","--target","aarch64-linux-android","--message-format=json-render-diagnostics"],cwd=fixture,env=qualified,capture=True,timeout=120,configure_handoff=adapter)
      report["configureStep"]="RECEIPT"
      receipts=list((work/"target/aarch64-linux-android/ci-test/build").glob("openssl-sys-*/out/handoff-result.json"))

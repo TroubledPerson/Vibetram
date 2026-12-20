@@ -146,6 +146,19 @@ class Privacy(unittest.TestCase):
   with self.assertRaisesRegex(AssertionError,"CARGO_FIXTURE_ENVIRONMENT_BUDGET"):p.cargo_fixture_environment(dict(env,EXTRA="x"),{})
   with self.assertRaisesRegex(AssertionError,"CARGO_FIXTURE_OFFLINE_REQUIRED"):p.cargo_fixture_environment(dict(env,CARGO_NET_OFFLINE="false"),{})
   with self.assertRaisesRegex(AssertionError,"OWNED_PROCESS_CREDENTIAL_ENV"):production_environment(p.cargo_fixture_environment(dict(required,API_TOKEN="private"),{}))
+ def test_companion_failure_receipt_hides_unreviewed_worker_data(self):
+  worker={"failureDiagnosticState":"RETAINED","failureDiagnostic":{"code":"HANDOFF_ROOT_EXITED_EARLY","winerror":5,"private":"PRIVATE"}}
+  service=types.SimpleNamespace(proof={"workerReport":worker},error={"state":"WORKER_EXITED","exit":3})
+  adapter=types.SimpleNamespace(service=types.SimpleNamespace(service=service))
+  report={"stage":"CARGO_CONFIGURE","configureStep":"CARGO_CHECK","state":"FAILED_CLOSED"}
+  with self.assertRaises(AssertionError):
+   with p.record_cargo_failure(report,adapter):raise AssertionError("PRIVATE")
+  data=p.sanitized_summary(report,{})
+  self.assertEqual(json.loads(data)["cargoCompanionFailure"],{"receipt":"RETAINED","code":"HANDOFF_ROOT_EXITED_EARLY","exit":3,"winerror":5})
+  self.assertNotIn(b"PRIVATE",data)
+  worker["failureDiagnostic"]["code"]="HANDOFF_PRIVATE_VALUE"
+  self.assertNotIn("code",p.cargo_companion_failure(adapter))
+  self.assertEqual(p.sanitize_companion_failure({"receipt":"UNAVAILABLE","winerror":True}),{"receipt":"UNAVAILABLE"})
  def test_unknown_cleanup_not_claimed_empty(self):
   for monitor in ({},{"commands":[{"stage":1,"exit":1}]},{"commands":[{"ownedJobTeardown":{"activeMembers":1,"processTreeExitIndependentlyVerified":True}}]}):
    self.assertFalse(json.loads(p.sanitized_summary({},monitor))["allRecordedJobsEmpty"])
