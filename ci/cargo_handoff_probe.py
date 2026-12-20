@@ -295,6 +295,7 @@ CARGO_ERROR_SIGNATURES=(
  ("OFFLINE_DEPENDENCY_MISSING",r"no matching package named"),
  ("PERL_HANDOFF_FAILED",r"\bVIBETRAM_CONFIGURE_HANDOFF_FAILED\b"),
  ("STAGE_OUT_FAILED",r"\bVIBETRAM_DIAG_STAGE_OUT_FAILED\b"),
+ ("STAGING_ENTRY_CONTEXT_MISSING",r"\bSTAGING_ENTRY_CONTEXT_MISSING\b"),
  ("VERIFY_OUT_FAILED",r"\bVIBETRAM_DIAG_VERIFY_OUT_FAILED\b"),
  ("PERL_SPAWN_FAILED",r"\bVIBETRAM_DIAG_PERL_SPAWN_FAILED\b"),
  ("CONFIGURE_FAILED",r"\bVIBETRAM_DIAG_CONFIGURE_FAILED\b"),
@@ -308,17 +309,30 @@ def cargo_command_categories(failure,stage):
  joined="\n".join(tails)
  return [key for key,pattern in CARGO_ERROR_SIGNATURES if re.search(pattern,joined,re.IGNORECASE)]
 
-def cargo_command_failure(guard,stage):
- if guard.count!=stage:return []
+def guarded_failure_receipt(guard,stage):
+ if guard.count!=stage:return {}
  try:
   path=guard.work/"failure-summary.json"
   st=path.lstat()
-  if not stat.S_ISREG(st.st_mode) or getattr(st,"st_file_attributes",0)&0x400 or not 0<st.st_size<=524288:return []
+  if not stat.S_ISREG(st.st_mode) or getattr(st,"st_file_attributes",0)&0x400 or not 0<st.st_size<=524288:return {}
   with path.open("rb") as stream:raw=stream.read(524289)
-  if len(raw)!=st.st_size:return []
-  return cargo_command_categories(json.loads(raw),stage)
+  if len(raw)!=st.st_size:return {}
+  row=json.loads(raw)
+  return row if type(row) is dict else {}
  except (OSError,ValueError):
-  return []
+  return {}
+
+def cargo_command_failure(guard,stage):
+ return cargo_command_categories(guarded_failure_receipt(guard,stage),stage)
+
+NATIVE_TEST_MODULES=("test_cargo_configure_handoff","test_cargo_handoff_integration","test_cargo_handoff_install","test_cargo_handoff_probe")
+def native_test_failures(row,stage):
+ if row.get("failedStage")!=stage or row.get("tool")!="python.exe":return []
+ if row.get("processTreeExitIndependentlyVerified") is not True:return []
+ tail=row.get("stderrTail","")
+ if type(tail) is not str or len(tail)>16000:return []
+ seen=re.findall(r"^(?:FAIL|ERROR): [A-Za-z0-9_]+ \(([A-Za-z0-9_]+)\.[A-Za-z0-9_.]+\)\s*$",tail,re.MULTILINE)
+ return [name for name in NATIVE_TEST_MODULES if name in seen]
 
 @contextlib.contextmanager
 def record_cargo_failure(report,adapter=None,guard=None):
@@ -358,6 +372,13 @@ def sanitized_summary(report,monitor):
   check=report.get("setupCheck")
   if step in SETUP_STEPS:result["setupStep"]=step
   if check in SETUP_CHECKS:result["setupCheck"]=check
+  if step=="NATIVE_TESTS":
+   site=report.get("nativeTestFailureSite")
+   if type(site) is tuple and len(site)==2 and site[0] in CARGO_FAILURE_MODULES and type(site[1]) is int and 1<=site[1]<=10000:
+    result["nativeTestFailureSite"]={"module":site[0],"line":site[1]}
+   modules=report.get("nativeFailedTestModules")
+   if type(modules) is list and len(modules)<=len(NATIVE_TEST_MODULES):
+    result["nativeFailedTestModules"]=[name for name in NATIVE_TEST_MODULES if name in modules]
  if result["stage"]=="PINNED_PERL_RUNTIME":
   step=report.get("perlStep")
   if step in ("INPUTS","EXECUTABLE_HASH","RUNTIME_QUALIFICATION","SELECTION","PRIMITIVES"):result["perlStep"]=step
@@ -534,7 +555,12 @@ def main():
    native_root=work/"native-tests";native_root.mkdir()
    native_env=env.copy();native_env.update(VIBETRAM_RUN_NATIVE_HANDOFF_TESTS="1",VIBETRAM_TEST_TMP=str(native_root),PYTHONDONTWRITEBYTECODE="1",PYTHONNOUSERSITE="1")
    report["setupStep"]="NATIVE_TESTS"
-   guard.run([sys.executable,"-B","-m","unittest","test_cargo_configure_handoff","test_cargo_handoff_integration","test_cargo_handoff_install","test_cargo_handoff_probe"],cwd=ROOT/"ci",env=native_env,timeout=60)
+   native_stage=guard.count+1
+   try:guard.run([sys.executable,"-B","-m","unittest",*NATIVE_TEST_MODULES],cwd=ROOT/"ci",env=native_env,timeout=60)
+   except Exception as error:
+    report["nativeTestFailureSite"]=cargo_failure_site(error)
+    report["nativeFailedTestModules"]=native_test_failures(guarded_failure_receipt(guard,native_stage),native_stage)
+    raise
    # Existing rustup executable only; no ambient toolchain installation is modified.
    report["setupStep"]="RUSTUP_DISCOVERY"
    rustup_exe=pathlib.Path(shutil.which("rustup.exe",path=env["PATH"]) or "")
@@ -648,6 +674,8 @@ def entry():
  except BaseException as error:
   # Public logs must not expose an arbitrary exception's filename or message.
   row={"state":"FAILED_CLOSED","errorClass":type(error).__name__}
+  if len(sys.argv)==3 and sys.argv[1] in ("--stage-out","--verify-out") and type(error) is KeyError and error.args==("GITHUB_EVENT_PATH",):
+   row["check"]="STAGING_ENTRY_CONTEXT_MISSING"
   for name in ("errno","winerror"):
    value=getattr(error,name,None)
    row[name]=value if value is None or type(value) is int and -2147483648<=value<=2147483647 else None

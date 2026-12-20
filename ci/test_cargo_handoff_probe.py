@@ -174,6 +174,19 @@ class Privacy(unittest.TestCase):
   data=p.sanitized_summary(report,{})
   self.assertEqual(json.loads(data)["cargoCommandCategories"],["BUILD_SCRIPT_FAILED"])
   self.assertNotIn(b"PRIVATE",data)
+ def test_native_failure_identifies_only_known_test_modules(self):
+  row={"tool":"python.exe","failedStage":1,"processTreeExitIndependentlyVerified":True,"stderrTail":"FAIL: test_owned (test_cargo_handoff_integration.RealSeparateJobs.test_owned)\nERROR: test_other (private_test.SomeTest.test_other)"}
+  self.assertEqual(p.native_test_failures(row,1),["test_cargo_handoff_integration"])
+  self.assertEqual(p.native_test_failures(row,2),[])
+  self.assertEqual(p.native_test_failures(dict(row,processTreeExitIndependentlyVerified=False),1),[])
+ def test_staging_entry_reports_missing_context_without_echoing_variables(self):
+  output=io.StringIO()
+  with patch.object(p.sys,"argv",["probe","--stage-out","PRIVATE"]),patch.object(p,"stage_out",side_effect=KeyError("GITHUB_EVENT_PATH")),patch.object(p.sys,"stderr",output):
+   self.assertEqual(p.entry(),3)
+  value=output.getvalue()
+  self.assertEqual(json.loads(value)["check"],"STAGING_ENTRY_CONTEXT_MISSING")
+  self.assertNotIn("PRIVATE",value)
+  self.assertNotIn("GITHUB_EVENT_PATH",value)
  def test_unknown_cleanup_not_claimed_empty(self):
   for monitor in ({},{"commands":[{"stage":1,"exit":1}]},{"commands":[{"ownedJobTeardown":{"activeMembers":1,"processTreeExitIndependentlyVerified":True}}]}):
    self.assertFalse(json.loads(p.sanitized_summary({},monitor))["allRecordedJobsEmpty"])
