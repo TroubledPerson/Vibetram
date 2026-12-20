@@ -191,18 +191,19 @@ print(json.dumps({'state':'PASS' if ok else 'FAILED','queryOnly':True,'notInSour
    while True:
     RESOURCE();self.assertLess(time.monotonic(),end,"NATIVE_TEST_JOB_ACCOUNTING_DEADLINE")
     rows=p.observe();active=p.api.active_count(p.job)
-    self.assertTrue(all(row["pid"]==p.initial["pid"] and row["exited"] for row in rows),"NATIVE_TEST_UNEXPECTED_JOB_MEMBER")
+    self.assertTrue(all(row["pid"]==p.initial["pid"] for row in rows),"NATIVE_TEST_UNEXPECTED_JOB_MEMBER")
+    self.assertTrue(all(row["exited"] for row in rows),"NATIVE_TEST_POST_SIGNAL_LIVE_ROOT")
     self.assertIn(active,(0,1),"NATIVE_TEST_UNEXPECTED_JOB_COUNT")
     if not rows and active==0:break
     time.sleep(.01)
    proof=p.finish(False);self.assertEqual(proof["activeMembers"],0);self.assertTrue(proof["processTreeExitIndependentlyVerified"]);proofs.append(proof)
   try:
-   a=cs.OwnedProcess();a.start([sys.executable,"-B","-c",actor],os.getcwd(),env,pipes=True,image_capture=capture)
+   a=cs.OwnedProcess();a.start([sys.executable,"-I","-B","-S","-c",actor],os.getcwd(),env,pipes=True,image_capture=capture)
    with self.assertRaisesRegex(AssertionError,"HANDOFF_QUERY_HANDLE_SELF_CYCLE"):n.share_job_query(a,a)
    b=cs.OwnedProcess();shared={}
    def bind(p,h,row):
     evidence=capture(p,h,row);shared.update(n.share_job_query(a,p));return evidence
-   b.start([sys.executable,"-B","-c",checker],os.getcwd(),env,pipes=True,image_capture=bind)
+   b.start([sys.executable,"-I","-B","-S","-c",checker],os.getcwd(),env,pipes=True,image_capture=bind)
    b.stdin.write((json.dumps({"handle":shared["handle"],"rootPID":a.initial["pid"]})+"\n").encode());b.stdin.flush();b.stdin.close();wait(b)
    result=json.loads(b.stdout.read(1025));self.assertTrue(result["queryHandleClosed"])
    a.stdin.write(b"finish\n");a.stdin.flush();a.stdin.close();wait(a);self.assertEqual(json.loads(a.stdout.read(1025))["state"],"PASS")

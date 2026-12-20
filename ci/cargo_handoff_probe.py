@@ -428,6 +428,8 @@ NATIVE_INTEGRATION_CASES=(
  "test_success_without_binding_denied","test_wrong_adapter_rejected","test_wrong_job_fatal",
  "test_wrong_resolved_role_stays_denied","test_wrong_target_denied","test_zero_proof_rejected",
 )
+NATIVE_INTEGRATION_CHECKS=("NATIVE_TEST_UNEXPECTED_JOB_MEMBER","NATIVE_TEST_POST_SIGNAL_LIVE_ROOT","NATIVE_TEST_UNEXPECTED_JOB_COUNT","NATIVE_TEST_JOB_ACCOUNTING_DEADLINE")
+
 def native_test_evidence(row,stage):
  if row.get("failedStage")!=stage or row.get("tool")!="python.exe":return {}
  if row.get("processTreeExitIndependentlyVerified") is not True:return {}
@@ -441,7 +443,8 @@ def native_test_evidence(row,stage):
    if 1<=value<=512:lines.add(value)
  return {"modules":[module for module in NATIVE_TEST_MODULES if any(seen==module for _,seen in headings)],
   "integrationCases":[case for case in NATIVE_INTEGRATION_CASES if (case,"test_cargo_handoff_integration") in headings],
-  "integrationLines":sorted(lines)[:16]}
+  "integrationLines":sorted(lines)[:16],
+  "integrationChecks":[x for x in NATIVE_INTEGRATION_CHECKS if re.search(r"\b"+x+r"\b",tail)]}
 
 def native_test_failures(row,stage):
  return native_test_evidence(row,stage).get("modules",[])
@@ -490,7 +493,7 @@ def sanitized_summary(report,monitor):
     result["nativeTestFailureSite"]={"module":site[0],"line":site[1]}
    native=report.get("nativeFailureEvidence")
    if type(native) is dict:
-    for key,allow in (("modules",NATIVE_TEST_MODULES),("integrationCases",NATIVE_INTEGRATION_CASES)):
+    for key,allow in (("modules",NATIVE_TEST_MODULES),("integrationCases",NATIVE_INTEGRATION_CASES),("integrationChecks",NATIVE_INTEGRATION_CHECKS)):
      values=native.get(key)
      if type(values) is list and len(values)<=len(allow):result["native"+key[0].upper()+key[1:]]=[x for x in allow if x in values]
     lines=native.get("integrationLines")

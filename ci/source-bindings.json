@@ -181,7 +181,7 @@
   },
   {
     "path": "ci/cargo_handoff_probe.py",
-    "sha256": "fe301a87d3a3067c48cf1fb964cb952d22ec399b4cb8711876c2ba344b15319e"
+    "sha256": "f239d85815092e72cd4ed7e732b704e536ae95dad24deee6f1576cbb0fc67758"
   },
   {
     "path": "ci/cargo_handoff_service.py",
@@ -333,11 +333,11 @@
   },
   {
     "path": "ci/test_cargo_handoff_integration.py",
-    "sha256": "0a47635927dcce57523c88dfde73f346c46adad75ba5ba6af16ccbd4d7611c4f"
+    "sha256": "7c9221474038014d9a83533611a007afa1d472860b9e6a105a2004a036f16c74"
   },
   {
     "path": "ci/test_cargo_handoff_probe.py",
-    "sha256": "ded2b30bfc8b37dd24417fba3be12a3026e3d728db1f3fafc7bf1396fa7aaa5e"
+    "sha256": "e4273817239348196473ed8bd51ed4e3722bd74819532ff41c398a0be3437cc3"
   },
   {
     "path": "ci/test_census_original_error.py",
