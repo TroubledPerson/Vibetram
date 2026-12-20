@@ -131,6 +131,21 @@ class Privacy(unittest.TestCase):
   data=p.sanitized_summary(report,{})
   self.assertEqual(json.loads(data)["cargoFailureSite"],{"module":"build_guard","line":1})
   self.assertNotIn(b"PRIVATE",data)
+ def test_configure_only_environment_preserves_qualified_routes_and_capacity(self):
+  from census_supervisor import production_environment
+  required={"PATH":"paths","PERL5LIB":"qualified","CARGO_NET_OFFLINE":"true","GIT_TERMINAL_PROMPT":"0","CARGO_ENCODED_RUSTFLAGS":"flags","CC_aarch64_linux_android":"llvm"}
+  env=dict(required,**{key.lower():"unused" for key in p.CARGO_FIXTURE_UNUSED_ENV},**{f"FIXTURE_{i}":"x" for i in range(92-len(required))})
+  report={"stage":"CARGO_CONFIGURE","configureStep":"CARGO_ENVIRONMENT"}
+  result=p.cargo_fixture_environment(env,report)
+  self.assertEqual(len(result),92)
+  self.assertEqual({key:result[key] for key in required},required)
+  self.assertTrue(all(key.lower() in env and key.lower() not in result for key in p.CARGO_FIXTURE_UNUSED_ENV))
+  full=dict(result,VIBETRAM_CONFIGURE_HANDOFF_MODE="qualification",VIBETRAM_CONFIGURE_HANDOFF_NONCE="n",VIBETRAM_CONFIGURE_HANDOFF_REQUEST="r",VIBETRAM_CONFIGURE_HANDOFF_REPLY="p")
+  self.assertTrue(production_environment(full))
+  self.assertEqual(json.loads(p.sanitized_summary(report,{}))["cargoEnvironmentCount"],{"before":len(env),"after":92})
+  with self.assertRaisesRegex(AssertionError,"CARGO_FIXTURE_ENVIRONMENT_BUDGET"):p.cargo_fixture_environment(dict(env,EXTRA="x"),{})
+  with self.assertRaisesRegex(AssertionError,"CARGO_FIXTURE_OFFLINE_REQUIRED"):p.cargo_fixture_environment(dict(env,CARGO_NET_OFFLINE="false"),{})
+  with self.assertRaisesRegex(AssertionError,"OWNED_PROCESS_CREDENTIAL_ENV"):production_environment(p.cargo_fixture_environment(dict(required,API_TOKEN="private"),{}))
  def test_unknown_cleanup_not_claimed_empty(self):
   for monitor in ({},{"commands":[{"stage":1,"exit":1}]},{"commands":[{"ownedJobTeardown":{"activeMembers":1,"processTreeExitIndependentlyVerified":True}}]}):
    self.assertFalse(json.loads(p.sanitized_summary({},monitor))["allRecordedJobsEmpty"])

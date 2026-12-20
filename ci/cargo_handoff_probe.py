@@ -209,6 +209,21 @@ def cargo_failure_site(error):
   tb=tb.tb_next
  return site
 
+# The dependency-free diagnostic fixture runs Cargo offline and invokes only
+# Python and Perl Configure. These full-build or online-fetch knobs aren't used.
+CARGO_FIXTURE_UNUSED_ENV=(
+ "JAVA_HOME_17_X64","CMAKE_BUILD_PARALLEL_LEVEL","MAKEFLAGS","NUM_JOBS",
+ "CARGO_NET_RETRY","CARGO_HTTP_TIMEOUT","CARGO_NET_GIT_FETCH_WITH_CLI",
+)
+def cargo_fixture_environment(env,report):
+ assert env.get("CARGO_NET_OFFLINE")=="true","CARGO_FIXTURE_OFFLINE_REQUIRED"
+ result={k:v for k,v in env.items() if k.upper() not in CARGO_FIXTURE_UNUSED_ENV}
+ report["cargoEnvironmentCount"]={"before":len(env),"after":len(result)}
+ # Mode is added by prepare_candidate; the companion adds three channel keys.
+ # Keep the existing OwnedProcess bounds, format and credential validation.
+ assert 0<len(result)<=92,"CARGO_FIXTURE_ENVIRONMENT_BUDGET"
+ return result
+
 @contextlib.contextmanager
 def record_cargo_failure(report):
  # The NDK metadata lease summarizes callback failures. Keep the original
@@ -226,6 +241,10 @@ def sanitized_summary(report,monitor):
  step=report.get("configureStep")
  if step in ("FIXTURE","PHYSICAL_INPUTS","CARGO_ENVIRONMENT","ADAPTER","CARGO_CHECK","RECEIPT","SOURCE_RECHECK"):
   result["configureStep"]=step
+ if result["stage"]=="CARGO_CONFIGURE":
+  counts=report.get("cargoEnvironmentCount")
+  if type(counts) is dict and all(type(counts.get(k)) is int for k in ("before","after")) and 0<counts["after"]<=counts["before"]<=512:
+   result["cargoEnvironmentCount"]={k:counts[k] for k in ("before","after")}
  if result["stage"]=="CARGO_CONFIGURE" and step=="CARGO_CHECK" and result["state"]=="FAILED_CLOSED":
   site=report.get("cargoFailureSite")
   if type(site) is tuple and len(site)==2 and type(site[0]) is str and site[0] in CARGO_FAILURE_MODULES and type(site[1]) is int and 1<=site[1]<=10000:
@@ -483,6 +502,7 @@ def main():
      report["configureStep"]="CARGO_ENVIRONMENT"
      env=perl_overlay.cargo_command_environment(guard,env,ndk,tools,perl)
      env.update(VIBETRAM_PINNED_PERL_PATH=str(perl),VIBETRAM_HANDOFF_PYTHON=sys.executable,VIBETRAM_HANDOFF_PROBE=str(pathlib.Path(__file__).resolve()),CARGO_NET_OFFLINE="true")
+     env=cargo_fixture_environment(env,report)
      report["configureStep"]="ADAPTER"
      module=work/"ConfigureHandoffCandidate.pm"
      assert hashlib.sha256(MODULE_PROGRAM).hexdigest()==MODULE_SHA,"EMBEDDED_MODULE_CHANGED"
