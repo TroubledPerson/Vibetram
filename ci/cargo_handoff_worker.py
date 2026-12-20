@@ -4,6 +4,18 @@ from types import SimpleNamespace
 from cargo_configure_handoff import Session,ParentLease,source_scope,canonical,need
 from cargo_handoff_native import FixedSlot
 from census_supervisor import WindowsProductionJobAPI
+from cargo_handoff_service import WORKER_SITE_MODULES
+
+def worker_failure_site(error):
+ directory=pathlib.Path(__file__).resolve().parent
+ paths={os.path.normcase(str(directory/(name+".py"))):name for name in WORKER_SITE_MODULES}
+ tb=error.__traceback__;result=None
+ while tb is not None:
+  name=paths.get(os.path.normcase(tb.tb_frame.f_code.co_filename))
+  helper=name=="cargo_configure_handoff" and tb.tb_frame.f_code.co_name=="need"
+  if name is not None and 1<=tb.tb_lineno<=10000 and (not helper or result is None):result={"module":name,"line":tb.tb_lineno}
+  tb=tb.tb_next
+ return result
 def member(api,job,pid,created=None):
  need(type(pid) is int and pid>0 and pid in api.members(job),"HANDOFF_MEMBER_NOT_OWNED")
  h=api.open_member(job,pid)
@@ -65,6 +77,8 @@ def run_worker(descriptor):
    time.sleep(.02)
  except BaseException as error:
   report={"state":"FAILED","errorClass":type(error).__name__,"errno":getattr(error,"errno",None),"winerror":getattr(error,"winerror",None),"code":error.args[0] if error.args and isinstance(error.args[0],str) and __import__("re").fullmatch("[A-Z_0-9]{1,80}",error.args[0]) else None,"productionEnabled":False}
+  site=worker_failure_site(error)
+  if site is not None:report["site"]=site
   if reply is not None:
    try:reply.put({"nonce":spec["nonce"],"seq":min(sequence,2),"state":"FAILED"},min(sequence,2))
    except BaseException:cleanup.append("REJECTION_RECEIPT")

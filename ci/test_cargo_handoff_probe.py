@@ -69,6 +69,19 @@ class WorkerEvidence(unittest.TestCase):
   rejected=s.bounded_worker_report(self.encode(dict(self.report(),code="IMAGE_PRIVATE_UNREVIEWED")))
   self.assertIsNone(rejected["code"])
   self.assertNotIn("code",p.sanitize_companion_failure({"receipt":"RETAINED","code":"WRITER_PRIVATE_UNREVIEWED"}))
+ def test_native_worker_site_is_bounded_end_to_end(self):
+  from cargo_handoff_worker import worker_failure_site
+  path=str(p.ROOT/"ci"/"process_image.py")
+  try:exec(compile('raise AssertionError("PRIVATE")',path,"exec"),{})
+  except AssertionError as error:site=worker_failure_site(error)
+  good={"module":"process_image","line":1}
+  self.assertEqual(site,good)
+  kept=s.bounded_worker_report(self.encode(dict(self.report(),site=site)))
+  self.assertEqual(p.sanitize_companion_failure({"receipt":"RETAINED","site":kept["site"]})["site"],good)
+  for bad in (dict(good,module="PRIVATE"),dict(good,line=True),dict(good,line=10001),dict(good,path="PRIVATE")):
+   row=s.bounded_worker_report(self.encode(dict(self.report(),site=bad)))
+   self.assertIsNone(row["site"])
+   self.assertNotIn("site",p.sanitize_companion_failure({"receipt":"RETAINED","site":bad}))
  def test_bounds_duplicate_unknown_nonfinite(self):
   for value in (b"",b" "*4097,b'{"state":"FAILED","state":"PASS"}',b'{"x":NaN}',b'[]',b'null'):
    with self.subTest(value=value[:30]),self.assertRaises((AssertionError,ValueError,TypeError)):s.bounded_worker_report(value)

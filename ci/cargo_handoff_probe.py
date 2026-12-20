@@ -314,7 +314,9 @@ def sanitize_companion_failure(data):
  if type(state) is not str or state not in ("RETAINED","REJECTED","UNAVAILABLE"):return None
  row={"receipt":state}
  label=data.get("code")
- from cargo_handoff_service import WORKER_NATIVE_CHECKS
+ from cargo_handoff_service import WORKER_NATIVE_CHECKS,bounded_worker_site
+ site=bounded_worker_site(data.get("site"))
+ if state=="RETAINED" and site is not None:row["site"]=site
  if state=="RETAINED" and type(label) is str and (label in COMPANION_FAILURE_CODES or label in WORKER_NATIVE_CHECKS):row["code"]=label
  kind=data.get("errorClass")
  if state=="RETAINED" and type(kind) is str and kind in ("AssertionError","FileNotFoundError","OSError","PermissionError","ValueError","KeyError","RuntimeError","TimeoutError","TypeError","ImportError","UnicodeDecodeError"):row["errorClass"]=kind
@@ -335,7 +337,7 @@ def cargo_companion_failure(adapter):
  return sanitize_companion_failure({
   "receipt":worker.get("failureDiagnosticState","UNAVAILABLE"),
   "exit":error.get("exit") if type(error) is dict and error.get("state")=="WORKER_EXITED" else None,
-  "code":diag.get("code"),"errorClass":diag.get("errorClass"),"errno":diag.get("errno"),"winerror":diag.get("winerror"),
+  "code":diag.get("code"),"errorClass":diag.get("errorClass"),"errno":diag.get("errno"),"winerror":diag.get("winerror"),"site":diag.get("site"),
  })
 
 CARGO_ERROR_SIGNATURES=(

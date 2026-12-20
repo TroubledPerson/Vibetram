@@ -27,6 +27,14 @@ WORKER_NATIVE_CHECKS=(
  "WRITER_ROOT_SCOPE","WRITER_SHORT_WRITE",
 )
 
+WORKER_SITE_MODULES=("cargo_handoff_worker","cargo_configure_handoff","cargo_handoff_native","openssl_direct_output","process_image","census_supervisor","build_guard","host_linker","ndk_linker","ndk_compilers","ndk_input_metadata","reparse_metadata")
+def bounded_worker_site(site):
+ if type(site) is not dict or set(site)!={"module","line"}:return None
+ module=site["module"];line=site["line"]
+ if type(module) is str and module in WORKER_SITE_MODULES and type(line) is int and 1<=line<=10000:
+  return {"module":module,"line":line}
+ return None
+
 def bounded_worker_report(output):
  """Whitelist structural worker evidence; never expose exception text or paths."""
  need(type(output) is bytes and 0<len(output)<=4096,"HANDOFF_WORKER_RESULT_BOUND")
@@ -46,7 +54,8 @@ def bounded_worker_report(output):
   need(row["state"]!="PASS" or not errors,"HANDOFF_WORKER_PASS_CLEANUP")
  else:
   import re
-  need(set(row)==failed and row["state"]=="FAILED","HANDOFF_WORKER_FAILURE_SCHEMA")
+  need(set(row) in (failed,failed|{"site"}) and row["state"]=="FAILED","HANDOFF_WORKER_FAILURE_SCHEMA")
+  if "site" in row:row["site"]=bounded_worker_site(row["site"])
   need(type(row["errorClass"]) is str and re.fullmatch("[A-Za-z][A-Za-z0-9_]{0,79}",row["errorClass"]),"HANDOFF_WORKER_ERROR_CLASS")
   for name in ("errno","winerror"):
    need(row[name] is None or type(row[name]) is int and -2147483648<=row[name]<=2147483647,"HANDOFF_WORKER_ERROR_NUMBER")
