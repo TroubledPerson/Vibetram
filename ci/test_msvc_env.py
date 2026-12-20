@@ -314,9 +314,14 @@ class CompilerTelemetryOptout(unittest.TestCase):
  def test_unqualified_or_partial_markers_do_not_change_default(self):
   from msvc_env import compiler_optout_event as gate
   for message in ['[unsigned-trial-191]','[compiler-optout-191]','[msvc-probe-191]','ordinary source commit',None,'x'*4097]:self.assertFalse(gate('TroubledPerson/Vibetram','refs/heads/main','push',message))
- def actual(self):
+ def actual(self,toolset='14.51.36231'):
   from msvc_pins import read_pins
-  pins=read_pins();actual={key:pins[key] for key in ('toolset','sdkVersion','setupSHA256')};actual.update(vswhereIdentity=pins['tools'][:1],toolIdentities=pins['tools'][1:],libraryInputs=pins['libraryInputs'],qualifiedToolPinsVerified=True);return pins,actual
+  pins={**read_pins(),'toolset':toolset};actual={key:pins[key] for key in ('toolset','sdkVersion','setupSHA256')};actual.update(vswhereIdentity=pins['tools'][:1],toolIdentities=pins['tools'][1:],libraryInputs=pins['libraryInputs'],qualifiedToolPinsVerified=True);return pins,actual
+ def test_14_52_pin_is_not_authorized_for_optout(self):
+  from msvc_env import compiler_telemetry_environment
+  pins,actual=self.actual(toolset='14.52.37025')
+  with self.assertRaisesRegex(AssertionError,'COMPILER_OPTOUT_PIN_QUALIFICATION'):
+   compiler_telemetry_environment({},pins,actual)
  def test_child_only_optout_preserves_compiler_settings_and_parent(self):
   from msvc_env import compiler_telemetry_environment
   pins,actual=self.actual();env={'PATH':'qualified','INCLUDE':'same','LIB':'same','CL':'/W4','_CL_':'','LINK':'same','_LINK_':'same'};out,policy=compiler_telemetry_environment(env,pins,actual)

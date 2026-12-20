@@ -385,7 +385,7 @@
   },
   {
     "path": "ci/test_msvc_env.py",
-    "sha256": "407749c3e5810896c2cd5000ae2e6ab244feef4161caabc896c9dc772068407c"
+    "sha256": "c85a08df062946ce149ff50250b73a467d7356602fb126e0c8033838c8dc30f8"
   },
   {
     "path": "ci/test_msvc_pins.py",
