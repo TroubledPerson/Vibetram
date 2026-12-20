@@ -414,7 +414,17 @@ def main():
     report["stage"]="PINNED_PERL_RUNTIME";report["perlStep"]="INPUTS"
     guard.run([sys.executable,"-B",ROOT/"ci/openssl_probe.py","--materialize",work],env=env,timeout=90)
     source=work/"crate"/PREFIX/"openssl"
-    perl=pathlib.Path(r"C:\Program Files\Git\usr\bin\perl.exe")
+    if os.environ.get("GITHUB_REF")=="refs/heads/diagnostics/msvc-1452-cargo":
+     temp=pathlib.Path(os.environ["RUNNER_TEMP"])
+     assert temp.is_absolute() and ".." not in temp.parts,"PORTABLE_PERL_TEMP_SCOPE"
+     base=temp.resolve(strict=True)
+     perl=base/"vibetram-perl-5423"/"git"/"usr"/"bin"/"perl.exe"
+     assert perl.resolve(strict=True)==perl,"PORTABLE_PERL_RESOLUTION"
+     for entry in (perl,*tuple(perl.parents)[:4]):
+      info=entry.lstat()
+      assert not getattr(info,"st_file_attributes",0)&0x400 and not getattr(info,"st_reparse_tag",0),"PORTABLE_PERL_REPARSE"
+    else:
+     perl=pathlib.Path(r"C:\Program Files\Git\usr\bin\perl.exe")
     report["perlStep"]="EXECUTABLE_HASH"
     row=executable_snapshot(perl,guard._resource_sample);report["perlExecutableSHA256"]=row["sha256"]
     assert row["sha256"]==perl_overlay.GIT_PERL_SHA,"PINNED_PERL_CHANGED"

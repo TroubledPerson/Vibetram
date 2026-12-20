@@ -96,6 +96,12 @@
           "run": "if ($env:ImageVersion -cne '20261213.340.1') { throw 'UNQUALIFIED_RUNNER_IMAGE' }"
         },
         {
+          "name": "Stage verified job-local Perl runtime",
+          "shell": "pwsh",
+          "timeout-minutes": 2,
+          "run": "$ErrorActionPreference = 'Stop'\n$root = Join-Path (Resolve-Path -LiteralPath $env:RUNNER_TEMP).Path 'vibetram-perl-5423'\nNew-Item -ItemType Directory -Path $root -ErrorAction Stop | Out-Null\n$asset = Join-Path $root 'PortableGit.7z.exe'\nInvoke-WebRequest -Uri 'https://github.com/git-for-windows/git/releases/download/v2.56.0.windows.4/PortableGit-2.56.0.4-64-bit.7z.exe' -OutFile $asset -TimeoutSec 60\nif ((Get-FileHash -Algorithm SHA256 -LiteralPath $asset).Hash.ToLowerInvariant() -cne 'b1f3e52216e2ed6882d1bebfd4d3fdf319bec40d2edbbf9fd26ec4fd3fce7ed1') { throw 'UNQUALIFIED_PORTABLE_GIT_ARCHIVE' }\n$git = Join-Path $root 'git'\n& 'C:\\Program Files\\7-Zip\\7z.exe' x -y \"-o$git\" -- $asset | Out-Null\nif ($LASTEXITCODE -ne 0) { throw 'PORTABLE_GIT_EXTRACTION_FAILED' }\n$bin = Join-Path $git 'usr\\bin'\n$perl = Join-Path $bin 'perl.exe'\nif ((Get-FileHash -Algorithm SHA256 -LiteralPath $perl).Hash.ToLowerInvariant() -cne 'c0e2fb0e8be3962cdc7aa1391f104df6502191029ec15977a37623afb32c7b36') { throw 'UNQUALIFIED_PORTABLE_PERL' }\nif (-not (Test-Path -LiteralPath (Join-Path $bin 'msys-2.0.dll') -PathType Leaf)) { throw 'PORTABLE_MSYS_MISSING' }\nif ((Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $bin 'sh.exe')).Hash.ToLowerInvariant() -cne '5490d0da5e7cf9d92068cc48fcc590f2bcf8564add8ff91c3b5fe541eb2d72e3') { throw 'UNQUALIFIED_PORTABLE_SHELL' }\nWrite-Output 'PINNED_PORTABLE_PERL_READY'\n"
+        },
+        {
           "name": "Isolated Cargo build-script to pinned Perl Configure handoff; no OpenSSL objects or APK",
           "timeout-minutes": 10,
           "run": "python -B ci/cargo_handoff_probe.py"

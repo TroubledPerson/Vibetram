@@ -181,7 +181,7 @@
   },
   {
     "path": "ci/cargo_handoff_probe.py",
-    "sha256": "2261d6f86f82b665440aceb3dbb75f2a0db6e6d47a59bbc93865b3c47f6a0452"
+    "sha256": "6117538350ddee38801f75edfcb2ec670d7235bf69fb88c483b5719de7e7669d"
   },
   {
     "path": "ci/cargo_handoff_service.py",
