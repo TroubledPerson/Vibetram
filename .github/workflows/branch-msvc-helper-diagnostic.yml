@@ -35,8 +35,9 @@
         },
         {
           "name": "Observe one tiny C compile and owned helper exit",
-          "run": "python -B ci/msvc_probe.py",
-          "timeout-minutes": 5
+          "run": "$ErrorActionPreference = 'Stop'\n$temp = (Resolve-Path -LiteralPath $env:RUNNER_TEMP).ProviderPath\n$root = Join-Path $temp ('vibetram-msvc-observation-' + [guid]::NewGuid().ToString('N'))\n$null = New-Item -ItemType Directory -Path $root\n$env:CARGO_HOME = Join-Path $root 'cargo'\n$env:RUSTUP_HOME = Join-Path $root 'rustup'\n$null = New-Item -ItemType Directory -Path $env:CARGO_HOME, $env:RUSTUP_HOME\n$env:RUSTUP_AUTO_INSTALL = '0'\npython -B ci/msvc_probe.py\nexit $LASTEXITCODE",
+          "timeout-minutes": 5,
+          "shell": "pwsh"
         },
         {
           "uses": "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f",
