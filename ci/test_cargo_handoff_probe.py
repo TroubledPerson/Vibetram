@@ -119,6 +119,18 @@ class Privacy(unittest.TestCase):
   self.assertEqual(json.loads(p.sanitized_summary(report,{}))["cargoFailureSite"],{"module":"build_guard","line":2})
   for row in (dict(report,stage="SETUP"),dict(report,configureStep="RECEIPT"),dict(report,state="PASS_CARGO_CONFIGURE_HANDOFF"),dict(report,cargoFailureSite=("PRIVATE",2)),dict(report,cargoFailureSite=("build_guard",True)),dict(report,cargoFailureSite=("build_guard",10001))):
    self.assertNotIn("cargoFailureSite",json.loads(p.sanitized_summary(row,{})))
+ def test_cargo_failure_site_survives_metadata_failure_wrapper(self):
+  report={"state":"FAILED_CLOSED","stage":"CARGO_CONFIGURE","configureStep":"CARGO_CHECK"}
+  def metadata_callback():
+   try:
+    with p.record_cargo_failure(report):
+     exec(compile('raise AssertionError("PRIVATE")',str(p.ROOT/"ci"/"build_guard.py"),"exec"),{})
+   except AssertionError as error:self.assertEqual(error.args,("PRIVATE",))
+   raise AssertionError("SDK_MAPPING_OR_CALLBACK_FAILED")
+  with self.assertRaisesRegex(AssertionError,"SDK_MAPPING_OR_CALLBACK_FAILED"):metadata_callback()
+  data=p.sanitized_summary(report,{})
+  self.assertEqual(json.loads(data)["cargoFailureSite"],{"module":"build_guard","line":1})
+  self.assertNotIn(b"PRIVATE",data)
  def test_unknown_cleanup_not_claimed_empty(self):
   for monitor in ({},{"commands":[{"stage":1,"exit":1}]},{"commands":[{"ownedJobTeardown":{"activeMembers":1,"processTreeExitIndependentlyVerified":True}}]}):
    self.assertFalse(json.loads(p.sanitized_summary({},monitor))["allRecordedJobsEmpty"])

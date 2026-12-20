@@ -194,7 +194,8 @@ def setup_check(error):
 CARGO_FAILURE_MODULES=(
  "cargo_handoff_probe","build_guard","cargo_handoff_native","cargo_handoff_install",
  "cargo_handoff_service","cargo_configure_handoff","host_linker","process_image",
- "owned_process","msvc_probe","census_supervisor","failure_lifecycle","openssl_direct_output",
+ "msvc_probe","census_supervisor","failure_lifecycle","openssl_direct_output",
+ "openssl_probe","ndk_input_metadata","alias_accounting","scratch_snapshot",
 )
 def cargo_failure_site(error):
  # Publish a fixed module key and bounded line number, not traceback text or paths.
@@ -203,9 +204,19 @@ def cargo_failure_site(error):
  site=None
  while tb is not None:
   name=paths.get(os.path.normcase(tb.tb_frame.f_code.co_filename))
-  if name is not None and 1<=tb.tb_lineno<=10000:site=(name,tb.tb_lineno)
+  helper=name=="cargo_configure_handoff" and tb.tb_frame.f_code.co_name=="need"
+  if name is not None and 1<=tb.tb_lineno<=10000 and (site is None or not helper):site=(name,tb.tb_lineno)
   tb=tb.tb_next
  return site
+
+@contextlib.contextmanager
+def record_cargo_failure(report):
+ # The NDK metadata lease summarizes callback failures. Keep the original
+ # location before that wrapper substitutes its own failure.
+ try:yield
+ except Exception as error:
+  report["cargoFailureSite"]=cargo_failure_site(error)
+  raise
 
 def sanitized_summary(report,monitor):
  # Copy only typed structural fields; nested environment/path/exception text is never copied.
@@ -481,7 +492,8 @@ def main():
      qualified,adapter=prepare_candidate(env,work,module,scripts,mode="qualification",sample=guard._resource_sample)
      guard.env=qualified
      report["configureStep"]="CARGO_CHECK"
-     result=guard.run([toolbin/"cargo.exe","check","--offline","--locked","--jobs","2","--profile","ci-test","--target","aarch64-linux-android","--message-format=json-render-diagnostics"],cwd=fixture,env=qualified,capture=True,timeout=120,configure_handoff=adapter)
+     with record_cargo_failure(report):
+      result=guard.run([toolbin/"cargo.exe","check","--offline","--locked","--jobs","2","--profile","ci-test","--target","aarch64-linux-android","--message-format=json-render-diagnostics"],cwd=fixture,env=qualified,capture=True,timeout=120,configure_handoff=adapter)
      report["configureStep"]="RECEIPT"
      receipts=list((work/"target/aarch64-linux-android/ci-test/build").glob("openssl-sys-*/out/handoff-result.json"))
      assert len(receipts)==1 and receipts[0].stat().st_size<=2048,"CARGO_RECEIPT_SCOPE"
@@ -493,7 +505,7 @@ def main():
     source_check(ROOT);report["state"]="PASS_CARGO_CONFIGURE_HANDOFF";report["stage"]="COMPLETE"
  except BaseException as error:
   if report["stage"]=="SETUP":report["setupCheck"]=setup_check(error)
-  if report["stage"]=="CARGO_CONFIGURE" and report.get("configureStep")=="CARGO_CHECK":report["cargoFailureSite"]=cargo_failure_site(error)
+  if report["stage"]=="CARGO_CONFIGURE" and report.get("configureStep")=="CARGO_CHECK" and "cargoFailureSite" not in report:report["cargoFailureSite"]=cargo_failure_site(error)
   report.update(errorClass=type(error).__name__,errno=getattr(error,"errno",None),winerror=getattr(error,"winerror",None))
   raise
  finally:
