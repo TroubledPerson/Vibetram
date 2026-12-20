@@ -131,13 +131,17 @@ def fixture_files(configure_arguments):
  # JSON is also valid Rust string syntax for these ASCII fixed arguments.
  args=",".join(json.dumps(x) for x in configure_arguments[1:] if not x.startswith("--prefix="))
  build=r'''use std::{env,path::PathBuf,process::{Command,exit}};
-fn invoke(mode:&str,out:&str){let status=Command::new(env::var("VIBETRAM_HANDOFF_PYTHON").unwrap()).arg("-B").arg(env::var("VIBETRAM_HANDOFF_PROBE").unwrap()).arg(mode).arg(out).status().unwrap();if !status.success(){exit(status.code().unwrap_or(91));}}
+fn invoke(mode:&str,out:&str){
+ let failed=if mode=="--stage-out"{"VIBETRAM_DIAG_STAGE_OUT_FAILED"}else{"VIBETRAM_DIAG_VERIFY_OUT_FAILED"};
+ let status=Command::new(env::var("VIBETRAM_HANDOFF_PYTHON").unwrap()).arg("-B").arg(env::var("VIBETRAM_HANDOFF_PROBE").unwrap()).arg(mode).arg(out).status().unwrap_or_else(|_|{eprintln!("{failed}");exit(101);});
+ if !status.success(){eprintln!("{failed}");exit(status.code().unwrap_or(91));}
+}
 fn main(){
  let out=env::var("OUT_DIR").unwrap();invoke("--stage-out",&out);
  let source=PathBuf::from(&out).join("openssl-build").join("build").join("src");
  let prefix=format!("--prefix={}/openssl-build/install",out.replace('\\',"/"));
- let status=Command::new(env::var("VIBETRAM_PINNED_PERL_PATH").unwrap()).current_dir(source).arg("./Configure").arg(prefix).args([CONFIGURE_ARGS]).status().unwrap();
- if !status.success(){exit(status.code().unwrap_or(92));}
+ let status=Command::new(env::var("VIBETRAM_PINNED_PERL_PATH").unwrap()).current_dir(source).arg("./Configure").arg(prefix).args([CONFIGURE_ARGS]).status().unwrap_or_else(|_|{eprintln!("VIBETRAM_DIAG_PERL_SPAWN_FAILED");exit(101);});
+ if !status.success(){eprintln!("VIBETRAM_DIAG_CONFIGURE_FAILED");exit(status.code().unwrap_or(92));}
  invoke("--verify-out",&out);
 }
 '''.replace("CONFIGURE_ARGS",args)
@@ -289,7 +293,11 @@ CARGO_ERROR_SIGNATURES=(
  ("LOCKFILE_INVALID",r"lock file needs to be updated|failed to parse lock file"),
  ("RUSTC_PROBE_FAILED",r"failed to run .?rustc.? to learn about target-specific information"),
  ("OFFLINE_DEPENDENCY_MISSING",r"no matching package named"),
- ("PERL_HANDOFF_FAILED",r"VIBETRAM_CONFIGURE_HANDOFF_FAILED"),
+ ("PERL_HANDOFF_FAILED",r"\bVIBETRAM_CONFIGURE_HANDOFF_FAILED\b"),
+ ("STAGE_OUT_FAILED",r"\bVIBETRAM_DIAG_STAGE_OUT_FAILED\b"),
+ ("VERIFY_OUT_FAILED",r"\bVIBETRAM_DIAG_VERIFY_OUT_FAILED\b"),
+ ("PERL_SPAWN_FAILED",r"\bVIBETRAM_DIAG_PERL_SPAWN_FAILED\b"),
+ ("CONFIGURE_FAILED",r"\bVIBETRAM_DIAG_CONFIGURE_FAILED\b"),
 )
 def cargo_command_categories(failure,stage):
  # Keep only fixed strings from the guard's bounded, already-collected tails.

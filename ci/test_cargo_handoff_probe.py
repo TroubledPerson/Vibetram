@@ -34,6 +34,10 @@ class Fixture(unittest.TestCase):
   self.assertLess(body.index('invoke("--stage-out"'),body.index('Command::new(env::var("VIBETRAM_PINNED_PERL_PATH")'));self.assertLess(body.index('if !status.success()'),body.index('invoke("--verify-out"'))
  def test_arguments_and_prefix_not_shell_encoded(self):
   body=self.files()["build.rs"];self.assertIn('out.replace',body);self.assertIn('"--target=aarch64-linux-android29"',body);self.assertEqual(body.count("--prefix="),1);self.assertIn('exit(status.code().unwrap_or(92))',body)
+ def test_fixture_marks_each_failed_step_with_fixed_text(self):
+  build=self.files()["build.rs"]
+  for key in ("STAGE_OUT","VERIFY_OUT","PERL_SPAWN","CONFIGURE"):
+   self.assertEqual(build.count("VIBETRAM_DIAG_"+key+"_FAILED"),1)
  def test_no_dependencies_or_production_activation(self):
   files=self.files();self.assertNotIn("[dependencies]",files["Cargo.toml"]);self.assertIn('publish=false',files["Cargo.toml"]);self.assertNotIn("cloud_build",files["build.rs"]);self.assertNotIn("-fno-temp-file",files["build.rs"])
  def test_invalid_arg_list_rejected(self):
@@ -163,6 +167,7 @@ class Privacy(unittest.TestCase):
   failure={"tool":"cargo.exe","failedStage":24,"processTreeExitIndependentlyVerified":True,"stderrTail":"error: failed to run custom build command for PRIVATE"}
   self.assertEqual(p.cargo_command_categories(failure,24),["BUILD_SCRIPT_FAILED"])
   self.assertEqual(p.cargo_command_categories(failure,25),[])
+  self.assertEqual(p.cargo_command_categories(dict(failure,stderrTail="VIBETRAM_DIAG_PERL_SPAWN_FAILED"),24),["PERL_SPAWN_FAILED"])
   self.assertEqual(p.cargo_command_categories(dict(failure,processTreeExitIndependentlyVerified=False),24),[])
   self.assertEqual(p.cargo_command_categories(dict(failure,stderrTail="x"*16001),24),[])
   report={"state":"FAILED_CLOSED","stage":"CARGO_CONFIGURE","configureStep":"CARGO_CHECK","cargoCommandCategories":["BUILD_SCRIPT_FAILED","PRIVATE"]}
