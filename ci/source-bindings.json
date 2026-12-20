@@ -241,7 +241,7 @@
   },
   {
     "path": "ci/msvc_probe.py",
-    "sha256": "1f4c0a7b69fd137e0c2f021293f3008b49a6a11ede74f95d610d3cf518c9e656"
+    "sha256": "0a015347b2de72025a55923718ed7544a8765fe8f84bf921a6504ae92079d496"
   },
   {
     "path": "ci/ndk_compilers.py",
@@ -31798,5 +31798,9 @@
   {
     "path": "ci/test_branch_unsigned_entry.py",
     "sha256": "0f7cd9faa349aa9e8ff3d08b06712d38e3397de9b4be49eb980d87d4277b2dba"
+  },
+  {
+    "path": ".github/workflows/branch-msvc-helper-diagnostic.yml",
+    "sha256": "e3493e0d5f2d5c776e9431f100a593c2399b438731575ceb5954bc25aded9e49"
   }
 ]

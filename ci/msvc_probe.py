@@ -255,8 +255,16 @@ def setup_only_main():
  from unittest.mock import patch
  from census_supervisor import OwnedProcess
  from msvc_env import parse_exports
- assert os.name=='nt' and os.environ.get('GITHUB_REPOSITORY')=='TroubledPerson/Vibetram' and os.environ.get('GITHUB_REF')=='refs/heads/main' and os.environ.get('GITHUB_EVENT_NAME')=='push','SETUP_PROBE_TRUSTED_ENTRY'
- event=json.loads(pathlib.Path(os.environ['GITHUB_EVENT_PATH']).read_text());assert '[msvc-probe-191]' in event['head_commit']['message'] and any(x in event['head_commit']['message'] for x in ('[setup-lifecycle-only-191]','[compiler-lifecycle-only-191]')),'SETUP_PROBE_MARKER'
+ from branch_unsigned_entry import BRANCH
+ if os.environ.get('GITHUB_REF')==BRANCH:
+  assert os.name=='nt' and os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('GITHUB_REPOSITORY')=='TroubledPerson/Vibetram' and os.environ.get('GITHUB_EVENT_NAME')=='push','BRANCH_MSVC_OBSERVATION_ENTRY'
+  event_path=pathlib.Path(os.environ['GITHUB_EVENT_PATH']);assert event_path.stat().st_size<=1048576
+  event=json.loads(event_path.read_text(encoding='utf-8'));commit=os.environ.get('GITHUB_SHA','')
+  assert re.fullmatch('[0-9a-f]{40}',commit) and event.get('after')==commit and event.get('ref')==BRANCH and event.get('deleted') is False
+  assert (event.get('head_commit') or {}).get('message')=="Observe Vibetram MSVC helper [compiler-lifecycle-only-191]",'BRANCH_COMPILER_OBSERVATION_ONLY'
+ else:
+  assert os.name=='nt' and os.environ.get('GITHUB_REPOSITORY')=='TroubledPerson/Vibetram' and os.environ.get('GITHUB_REF')=='refs/heads/main' and os.environ.get('GITHUB_EVENT_NAME')=='push','SETUP_PROBE_TRUSTED_ENTRY'
+  event=json.loads(pathlib.Path(os.environ['GITHUB_EVENT_PATH']).read_text());assert '[msvc-probe-191]' in event['head_commit']['message'] and any(x in event['head_commit']['message'] for x in ('[setup-lifecycle-only-191]','[compiler-lifecycle-only-191]')),'SETUP_PROBE_MARKER'
  source_check(ROOT);work=ROOT/'msvc-probe-work';out=ROOT/'msvc-probe-output';assert not work.exists() and not out.exists();assert shutil.disk_usage(ROOT).free>=MIN_FREE+MAX_OUTPUT
  work.mkdir();out.mkdir()
  for name in ('tmp','home','profile','profile/AppData/Local','profile/AppData/Roaming'):(work/name).mkdir(parents=True,exist_ok=True)
@@ -349,6 +357,8 @@ def setup_only_main():
  source_check(ROOT)
 
 def main():
+ from branch_unsigned_entry import BRANCH
+ if os.environ.get('GITHUB_REF')==BRANCH:return setup_only_main()
  event=json.loads(pathlib.Path(os.environ['GITHUB_EVENT_PATH']).read_text())
  if any(x in event['head_commit']['message'] for x in ('[setup-lifecycle-only-191]','[compiler-lifecycle-only-191]')):setup_only_main()
  else:link_main()

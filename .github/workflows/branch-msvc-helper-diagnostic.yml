@@ -1,0 +1,54 @@
+{
+  "name": "Vibetram branch MSVC helper observation",
+  "on": {
+    "push": {
+      "branches": [
+        "qualification/unsigned-android-191"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "branch-msvc-helper-${{ github.ref }}",
+    "cancel-in-progress": false
+  },
+  "jobs": {
+    "compiler-helper-observation": {
+      "if": "github.event_name == 'push' && github.repository == 'TroubledPerson/Vibetram' && github.ref == 'refs/heads/qualification/unsigned-android-191' && github.event.head_commit.message == 'Observe Vibetram MSVC helper [compiler-lifecycle-only-191]'",
+      "runs-on": "windows-latest",
+      "timeout-minutes": 8,
+      "permissions": {
+        "contents": "read"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Check reviewed source",
+          "run": "python -B ci/check_source.py"
+        },
+        {
+          "name": "Observe one tiny C compile and owned helper exit",
+          "run": "python -B ci/msvc_probe.py",
+          "timeout-minutes": 5
+        },
+        {
+          "uses": "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f",
+          "if": "always()",
+          "with": {
+            "name": "msvc-helper-observation-${{ github.sha }}",
+            "path": "msvc-probe-work/msvc-qualification.json\nmsvc-probe-work/failure-summary.json",
+            "if-no-files-found": "warn",
+            "retention-days": 3
+          }
+        }
+      ]
+    }
+  }
+}
