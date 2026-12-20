@@ -314,7 +314,8 @@ def sanitize_companion_failure(data):
  if type(state) is not str or state not in ("RETAINED","REJECTED","UNAVAILABLE"):return None
  row={"receipt":state}
  label=data.get("code")
- if state=="RETAINED" and type(label) is str and label in COMPANION_FAILURE_CODES:row["code"]=label
+ from cargo_handoff_service import WORKER_NATIVE_CHECKS
+ if state=="RETAINED" and type(label) is str and (label in COMPANION_FAILURE_CODES or label in WORKER_NATIVE_CHECKS):row["code"]=label
  kind=data.get("errorClass")
  if state=="RETAINED" and type(kind) is str and kind in ("AssertionError","FileNotFoundError","OSError","PermissionError","ValueError","KeyError","RuntimeError","TimeoutError","TypeError","ImportError","UnicodeDecodeError"):row["errorClass"]=kind
  for name in ("exit","errno","winerror"):

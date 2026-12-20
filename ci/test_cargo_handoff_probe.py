@@ -61,6 +61,14 @@ class WorkerEvidence(unittest.TestCase):
  def test_unknown_text_redacted(self):
   for code in (r"D:\SECRET","SECRET","HANDOFF_"+("A"*80)):
    row=s.bounded_worker_report(self.encode(dict(self.report(),code=code)));self.assertIsNone(row["code"]);self.assertNotIn(code,json.dumps(row))
+ def test_native_lease_checks_keep_only_reviewed_identity_codes(self):
+  for code in ("IMAGE_ROOT_EXECUTABLE_BINDING","EXECUTABLE_ANCESTOR_LINK_OR_TYPE","WRITER_REPARSE"):
+   kept=s.bounded_worker_report(self.encode(dict(self.report(),code=code)))
+   self.assertEqual(kept["code"],code)
+   self.assertEqual(p.sanitize_companion_failure({"receipt":"RETAINED","code":kept["code"]})["code"],code)
+  rejected=s.bounded_worker_report(self.encode(dict(self.report(),code="IMAGE_PRIVATE_UNREVIEWED")))
+  self.assertIsNone(rejected["code"])
+  self.assertNotIn("code",p.sanitize_companion_failure({"receipt":"RETAINED","code":"WRITER_PRIVATE_UNREVIEWED"}))
  def test_bounds_duplicate_unknown_nonfinite(self):
   for value in (b"",b" "*4097,b'{"state":"FAILED","state":"PASS"}',b'{"x":NaN}',b'[]',b'null'):
    with self.subTest(value=value[:30]),self.assertRaises((AssertionError,ValueError,TypeError)):s.bounded_worker_report(value)
