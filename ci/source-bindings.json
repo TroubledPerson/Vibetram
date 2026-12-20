@@ -229,7 +229,7 @@
   },
   {
     "path": "ci/lock_diagnostic.py",
-    "sha256": "52d3d7a750c7a910497751d6cff266d3e09e14b97e94351bfbde243a939af0fd"
+    "sha256": "12057e140ed0779c1872f29f8a151618c105c6bdc6525c7987672fb09fb172b8"
   },
   {
     "path": "ci/msvc_env.py",
