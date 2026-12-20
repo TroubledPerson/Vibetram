@@ -208,6 +208,14 @@ class Privacy(unittest.TestCase):
    p.issue_stage_admission(p.ROOT/"ci-work")
   with patch.object(p,"require_entry"),patch.dict(p.os.environ,{"GITHUB_REF":"refs/heads/main"}),self.assertRaisesRegex(AssertionError,"STAGING_ADMISSION_BRANCH"):
    p.issue_stage_admission(p.ROOT/"ci-work")
+ def test_perl_configure_diagnostics_are_fixed_categories(self):
+  row={"tool":"cargo.exe","failedStage":24,"processTreeExitIndependentlyVerified":True,"stderrTail":"PRIVATE VIBETRAM_PINNED_OPENSSL_PREFIX_QUALIFIED\nHANDOFF_CHANNEL_OPEN at D:/PRIVATE"}
+  kinds=p.cargo_command_categories(row,24)
+  self.assertEqual(kinds,["PERL_PREFIX_BRIDGE_PASSED","HANDOFF_CHANNEL_OPEN"])
+  report={"state":"FAILED_CLOSED","stage":"CARGO_CONFIGURE","configureStep":"CARGO_CHECK","cargoCommandCategories":kinds+["HANDOFF_PRIVATE"]}
+  data=p.sanitized_summary(report,{})
+  self.assertEqual(json.loads(data)["cargoCommandCategories"],kinds)
+  self.assertNotIn(b"PRIVATE",data)
  def test_unknown_cleanup_not_claimed_empty(self):
   for monitor in ({},{"commands":[{"stage":1,"exit":1}]},{"commands":[{"ownedJobTeardown":{"activeMembers":1,"processTreeExitIndependentlyVerified":True}}]}):
    self.assertFalse(json.loads(p.sanitized_summary({},monitor))["allRecordedJobsEmpty"])

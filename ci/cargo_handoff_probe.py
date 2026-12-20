@@ -315,6 +315,8 @@ def sanitize_companion_failure(data):
  row={"receipt":state}
  label=data.get("code")
  if state=="RETAINED" and type(label) is str and label in COMPANION_FAILURE_CODES:row["code"]=label
+ kind=data.get("errorClass")
+ if state=="RETAINED" and type(kind) is str and kind in ("AssertionError","FileNotFoundError","OSError","PermissionError","ValueError","KeyError","RuntimeError","TimeoutError","TypeError","ImportError","UnicodeDecodeError"):row["errorClass"]=kind
  for name in ("exit","errno","winerror"):
   value=data.get(name)
   if type(value) is int and -2147483648<=value<=4294967295:row[name]=value
@@ -332,7 +334,7 @@ def cargo_companion_failure(adapter):
  return sanitize_companion_failure({
   "receipt":worker.get("failureDiagnosticState","UNAVAILABLE"),
   "exit":error.get("exit") if type(error) is dict and error.get("state")=="WORKER_EXITED" else None,
-  "code":diag.get("code"),"errno":diag.get("errno"),"winerror":diag.get("winerror"),
+  "code":diag.get("code"),"errorClass":diag.get("errorClass"),"errno":diag.get("errno"),"winerror":diag.get("winerror"),
  })
 
 CARGO_ERROR_SIGNATURES=(
@@ -349,7 +351,42 @@ CARGO_ERROR_SIGNATURES=(
  ("VERIFY_OUT_FAILED",r"\bVIBETRAM_DIAG_VERIFY_OUT_FAILED\b"),
  ("PERL_SPAWN_FAILED",r"\bVIBETRAM_DIAG_PERL_SPAWN_FAILED\b"),
  ("CONFIGURE_FAILED",r"\bVIBETRAM_DIAG_CONFIGURE_FAILED\b"),
-)
+ ("PERL_MODULE_NOT_FOUND",r"Can't locate [A-Za-z0-9_./]+\.pm in @INC"),
+ ("PERL_MODULE_STARTUP_ABORT",r"BEGIN failed--compilation aborted"),
+ ("PERL_FILE_OPEN_ERROR",r"Can't open perl script"),
+ ("PERL_PREFIX_BRIDGE_PASSED",r"\bVIBETRAM_PINNED_OPENSSL_PREFIX_QUALIFIED\b"),
+ ("PERL_CONFIGURE_TOOL_MISMATCH",r"unexpected Configure tool command|Configure target tool mismatch"),
+ ("PERL_CONFIGURE_PREFIX_REJECTED",r"Configure prefix count|unsafe prefix characters|prefix traversal|prefix outside owned work|unexpected OpenSSL install scope"),
+ ("PERL_CONFIGURE_IDENTITY_REJECTED",r"pinned Configure unavailable|Configure identity changed|Configure outside owned work|missing qualified build root"),
+ ("PERL_OPENSSL_NDK_REJECTED",r"ANDROID_NDK_HOME is not defined|no NDK|no suitable Android NDK|no Android NDK"),
+ ("PERL_OPENSSL_MAKE_REJECTED",r"[Cc]an't locate (?:make|gmake)|make is not available"),
+ ("PERL_OPENSSL_SYNTAX_ERROR",r"[Ss]yntax error at [^\r\n]{0,256}Configure"),
+)+tuple((code,r"\b"+code+r"\b") for code in (
+ "HANDOFF_ACTIVATION_DISABLED",
+ "HANDOFF_BRIDGE_REQUIRED",
+ "HANDOFF_CHANNEL",
+ "HANDOFF_CHANNEL_CHANGED",
+ "HANDOFF_CHANNEL_ENV",
+ "HANDOFF_CHANNEL_OPEN",
+ "HANDOFF_CHANNEL_SCOPE",
+ "HANDOFF_CWD_CHANGED",
+ "HANDOFF_CWD_SCOPE",
+ "HANDOFF_END_REJECTED",
+ "HANDOFF_FRAME_BOUND",
+ "HANDOFF_FRAME_HASH",
+ "HANDOFF_HEADER",
+ "HANDOFF_INTEGER_WIDTH",
+ "HANDOFF_LEASE_NOT_READY",
+ "HANDOFF_NATIVE_PID",
+ "HANDOFF_NONCE",
+ "HANDOFF_PREFIX",
+ "HANDOFF_SEEK",
+ "HANDOFF_SEQUENCE",
+ "HANDOFF_SHORT_READ",
+ "HANDOFF_SHORT_WRITE",
+ "HANDOFF_TARGET",
+ "HANDOFF_TIMEOUT",
+))
 def cargo_command_categories(failure,stage):
  # Keep only fixed strings from the guard's bounded, already-collected tails.
  if type(failure) is not dict or failure.get("tool")!="cargo.exe" or failure.get("failedStage")!=stage:return []
