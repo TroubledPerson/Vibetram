@@ -31785,6 +31785,6 @@
   },
   {
     "path": ".github/workflows/cargo-repin-diagnostic.yml",
-    "sha256": "f29affa23f19ecb000d60b9278e454a043e9ad801eeeb16dc0f796b93be469f2"
+    "sha256": "857a1ff3128984ac37c94bd4f265fa21dae2db24e74fba58b47f9fa7b7fe425e"
   }
 ]
