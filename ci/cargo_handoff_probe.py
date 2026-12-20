@@ -71,13 +71,63 @@ def copy_entries(source,destination,api,tick,*,max_files=50000,max_bytes=256*102
    assert not close_failed,"COPY_DIRECTORY_CLOSE"
  visit(source,destination,0)
  return {"entries":files,"bytes":total,"heldNoFollow":True}
-def stage_out(value,verify=False):
+
+STAGING_BRANCH="refs/heads/diagnostics/msvc-1452-cargo"
+STAGING_ADMISSION_NAME="cargo-staging.admission"
+STAGING_ADMISSION_ENV="VIBETRAM_STAGE_ADMISSION_SHA256"
+def issue_stage_admission(work):
+ # Only the top-level trusted CI process can admit this diagnostic branch.
  require_entry()
+ assert os.environ.get("GITHUB_REF")==STAGING_BRANCH,"STAGING_ADMISSION_BRANCH"
+ assert work==ROOT/"ci-work","STAGING_ADMISSION_WORK"
+ import secrets
+ body=("vibetram-cargo-qualification-v1:"+secrets.token_hex(16)).encode("ascii")
+ path=work/STAGING_ADMISSION_NAME
+ with path.open("xb") as stream:
+  assert stream.write(body)==len(body),"STAGING_ADMISSION_WRITE"
+ return path,hashlib.sha256(body).hexdigest()
+
+def staging_admission_scope(work,env):
+ digest=env.get(STAGING_ADMISSION_ENV,"")
+ assert work==ROOT/"ci-work" and env.get("VIBETRAM_OPENSSL_WORK")==str(work),"STAGING_ADMISSION_SCOPE"
+ assert env.get("VIBETRAM_CONFIGURE_HANDOFF_MODE")=="qualification" and env.get("VIBETRAM_OPENSSL_CARGO_BRIDGE")=="1","STAGING_ADMISSION_MODE"
+ nonce=env.get("VIBETRAM_CONFIGURE_HANDOFF_NONCE","")
+ assert type(nonce) is str and re.fullmatch("[a-f0-9]{32}",nonce),"STAGING_ADMISSION_NONCE"
+ for code,name in (("REQUEST","request.bin"),("REPLY","reply.bin")):
+  assert env.get("VIBETRAM_CONFIGURE_HANDOFF_"+code)==str(work/"configure-handoff"/name),"STAGING_ADMISSION_CHANNEL"
+ assert type(digest) is str and re.fullmatch("[a-f0-9]{64}",digest),"STAGING_ADMISSION_DIGEST"
+ return work/STAGING_ADMISSION_NAME,digest
+
+@contextlib.contextmanager
+def authorize_staging(work):
+ if STAGING_ADMISSION_ENV not in os.environ:
+  require_entry()
+  assert os.environ.get("GITHUB_REF")=="refs/heads/main","STAGING_ADMISSION_REQUIRED"
+  yield
+  return
+ assert os.name=="nt","WINDOWS_DIAGNOSTIC_ONLY"
+ from cargo_handoff_service import ReadPins
+ path,digest=staging_admission_scope(work,os.environ)
+ lease=ReadPins({str(path):digest})
+ try:
+  h,_,_,size=lease.rows[-1]
+  assert size==64,"STAGING_ADMISSION_SIZE"
+  body=lease.api.read(h,size+1,lambda:None)
+  assert re.fullmatch(b"vibetram-cargo-qualification-v1:[a-f0-9]{32}",body) and hashlib.sha256(body).hexdigest()==digest,"STAGING_ADMISSION_CONTENT"
+  yield
+  lease.verify()
+ finally:lease.close()
+
+def stage_out(value,verify=False):
+ work=ROOT/"ci-work"
+ with authorize_staging(work):return stage_qualified_out(work,value,verify)
+
+def stage_qualified_out(work,value,verify):
  from cargo_configure_handoff import CONFIGURE_PIN,TEMPLATE_PIN
  from cargo_handoff_service import ReadPins
  from openssl_direct_output import WinAPI,plan,FLAG,key
  from openssl_probe import PREFIX
- work=ROOT/"ci-work";out,src=safe_out(work,value)
+ out,src=safe_out(work,value)
  seed=work/"crate"/PREFIX/"openssl"
  expected={"Configure":CONFIGURE_PIN,"Configurations/unix-Makefile.tmpl":TEMPLATE_PIN}
  started=time.monotonic()
@@ -658,6 +708,10 @@ def main():
      report["configureStep"]="CARGO_ENVIRONMENT"
      env=perl_overlay.cargo_command_environment(guard,env,ndk,tools,perl)
      env.update(VIBETRAM_PINNED_PERL_PATH=str(perl),VIBETRAM_HANDOFF_PYTHON=sys.executable,VIBETRAM_HANDOFF_PROBE=str(pathlib.Path(__file__).resolve()),CARGO_NET_OFFLINE="true")
+     admission=None
+     if os.environ.get("GITHUB_REF")==STAGING_BRANCH:
+      admission,digest=issue_stage_admission(work)
+      env[STAGING_ADMISSION_ENV]=digest
      env=cargo_fixture_environment(env,report)
      report["configureStep"]="ADAPTER"
      module=work/"ConfigureHandoffCandidate.pm"
@@ -665,6 +719,7 @@ def main():
      with module.open("xb") as f:f.write(MODULE_PROGRAM)
      files=[pathlib.Path(__file__).with_name(x) for x in ("cargo_handoff_worker.py","cargo_handoff_native.py","cargo_handoff_service.py","cargo_configure_handoff.py","openssl_direct_output.py","process_image.py","census_supervisor.py")]
      scripts={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+     if admission is not None:scripts[str(admission)]=digest
      qualified,adapter=prepare_candidate(env,work,module,scripts,mode="qualification",sample=guard._resource_sample)
      guard.env=qualified
      report["configureStep"]="CARGO_CHECK"

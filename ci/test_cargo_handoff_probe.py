@@ -195,6 +195,19 @@ class Privacy(unittest.TestCase):
   self.assertEqual(json.loads(value)["check"],"STAGING_ENTRY_CONTEXT_MISSING")
   self.assertNotIn("PRIVATE",value)
   self.assertNotIn("GITHUB_EVENT_PATH",value)
+ def test_staging_admission_is_bound_to_guarded_paths_and_mode(self):
+  work=p.ROOT/"ci-work";channels=work/"configure-handoff"
+  env={p.STAGING_ADMISSION_ENV:"a"*64,"VIBETRAM_OPENSSL_WORK":str(work),"VIBETRAM_CONFIGURE_HANDOFF_MODE":"qualification","VIBETRAM_OPENSSL_CARGO_BRIDGE":"1","VIBETRAM_CONFIGURE_HANDOFF_NONCE":"b"*32,"VIBETRAM_CONFIGURE_HANDOFF_REQUEST":str(channels/"request.bin"),"VIBETRAM_CONFIGURE_HANDOFF_REPLY":str(channels/"reply.bin")}
+  self.assertEqual(p.staging_admission_scope(work,env),(work/p.STAGING_ADMISSION_NAME,"a"*64))
+  for key in env:
+   with self.subTest(key=key),self.assertRaises(AssertionError):p.staging_admission_scope(work,{k:v for k,v in env.items() if k!=key})
+  with self.assertRaises(AssertionError):p.staging_admission_scope(work,dict(env,VIBETRAM_CONFIGURE_HANDOFF_REPLY=str(work/"unowned.bin")))
+  with self.assertRaises(AssertionError):p.staging_admission_scope(work.parent,env)
+ def test_staging_admission_issuer_requires_validated_exact_branch(self):
+  with patch.object(p,"require_entry",side_effect=AssertionError("DENIED")),self.assertRaisesRegex(AssertionError,"DENIED"):
+   p.issue_stage_admission(p.ROOT/"ci-work")
+  with patch.object(p,"require_entry"),patch.dict(p.os.environ,{"GITHUB_REF":"refs/heads/main"}),self.assertRaisesRegex(AssertionError,"STAGING_ADMISSION_BRANCH"):
+   p.issue_stage_admission(p.ROOT/"ci-work")
  def test_unknown_cleanup_not_claimed_empty(self):
   for monitor in ({},{"commands":[{"stage":1,"exit":1}]},{"commands":[{"ownedJobTeardown":{"activeMembers":1,"processTreeExitIndependentlyVerified":True}}]}):
    self.assertFalse(json.loads(p.sanitized_summary({},monitor))["allRecordedJobsEmpty"])
