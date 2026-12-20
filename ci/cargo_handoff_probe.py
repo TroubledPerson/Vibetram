@@ -191,6 +191,22 @@ def setup_check(error):
   if type(label) is str and label in SETUP_CHECKS:return label
  return None
 
+CARGO_FAILURE_MODULES=(
+ "cargo_handoff_probe","build_guard","cargo_handoff_native","cargo_handoff_install",
+ "cargo_handoff_service","cargo_configure_handoff","host_linker","process_image",
+ "owned_process","msvc_probe","census_supervisor","failure_lifecycle","openssl_direct_output",
+)
+def cargo_failure_site(error):
+ # Publish a fixed module key and bounded line number, not traceback text or paths.
+ paths={os.path.normcase(str(ROOT/"ci"/(name+".py"))):name for name in CARGO_FAILURE_MODULES}
+ tb=error.__traceback__
+ site=None
+ while tb is not None:
+  name=paths.get(os.path.normcase(tb.tb_frame.f_code.co_filename))
+  if name is not None and 1<=tb.tb_lineno<=10000:site=(name,tb.tb_lineno)
+  tb=tb.tb_next
+ return site
+
 def sanitized_summary(report,monitor):
  # Copy only typed structural fields; nested environment/path/exception text is never copied.
  result={"state":report.get("state") if report.get("state") in ("FAILED_CLOSED","PASS_CARGO_CONFIGURE_HANDOFF") else "FAILED_CLOSED",
@@ -199,6 +215,10 @@ def sanitized_summary(report,monitor):
  step=report.get("configureStep")
  if step in ("FIXTURE","PHYSICAL_INPUTS","CARGO_ENVIRONMENT","ADAPTER","CARGO_CHECK","RECEIPT","SOURCE_RECHECK"):
   result["configureStep"]=step
+ if result["stage"]=="CARGO_CONFIGURE" and step=="CARGO_CHECK" and result["state"]=="FAILED_CLOSED":
+  site=report.get("cargoFailureSite")
+  if type(site) is tuple and len(site)==2 and type(site[0]) is str and site[0] in CARGO_FAILURE_MODULES and type(site[1]) is int and 1<=site[1]<=10000:
+   result["cargoFailureSite"]={"module":site[0],"line":site[1]}
  if result["stage"]=="SETUP":
   step=report.get("setupStep")
   check=report.get("setupCheck")
@@ -473,6 +493,7 @@ def main():
     source_check(ROOT);report["state"]="PASS_CARGO_CONFIGURE_HANDOFF";report["stage"]="COMPLETE"
  except BaseException as error:
   if report["stage"]=="SETUP":report["setupCheck"]=setup_check(error)
+  if report["stage"]=="CARGO_CONFIGURE" and report.get("configureStep")=="CARGO_CHECK":report["cargoFailureSite"]=cargo_failure_site(error)
   report.update(errorClass=type(error).__name__,errno=getattr(error,"errno",None),winerror=getattr(error,"winerror",None))
   raise
  finally:

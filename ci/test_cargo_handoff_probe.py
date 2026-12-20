@@ -108,6 +108,17 @@ class Privacy(unittest.TestCase):
    data=json.loads(p.sanitized_summary({"stage":stage,"perlStep":step,"perlExecutableSHA256":digest},{}))
    self.assertNotIn("perlStep",data)
    self.assertNotIn("perlExecutableSHA256",data)
+ def test_cargo_failure_site_only_exposes_known_module_and_line(self):
+  paths=(str(p.ROOT/"ci"/"build_guard.py"),str(p.ROOT/"outside"/"build_guard.py"))
+  for path,want in zip(paths,(("build_guard",2),None)):
+   try:exec(compile('pass\nraise AssertionError("PRIVATE")',path,"exec"),{})
+   except AssertionError as error:
+    self.assertEqual(p.cargo_failure_site(error),want)
+  base={"state":"FAILED_CLOSED","stage":"CARGO_CONFIGURE","configureStep":"CARGO_CHECK"}
+  report=dict(base,cargoFailureSite=("build_guard",2))
+  self.assertEqual(json.loads(p.sanitized_summary(report,{}))["cargoFailureSite"],{"module":"build_guard","line":2})
+  for row in (dict(report,stage="SETUP"),dict(report,configureStep="RECEIPT"),dict(report,state="PASS_CARGO_CONFIGURE_HANDOFF"),dict(report,cargoFailureSite=("PRIVATE",2)),dict(report,cargoFailureSite=("build_guard",True)),dict(report,cargoFailureSite=("build_guard",10001))):
+   self.assertNotIn("cargoFailureSite",json.loads(p.sanitized_summary(row,{})))
  def test_unknown_cleanup_not_claimed_empty(self):
   for monitor in ({},{"commands":[{"stage":1,"exit":1}]},{"commands":[{"ownedJobTeardown":{"activeMembers":1,"processTreeExitIndependentlyVerified":True}}]}):
    self.assertFalse(json.loads(p.sanitized_summary({},monitor))["allRecordedJobsEmpty"])
