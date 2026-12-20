@@ -179,6 +179,14 @@ class Privacy(unittest.TestCase):
   self.assertEqual(p.native_test_failures(row,1),["test_cargo_handoff_integration"])
   self.assertEqual(p.native_test_failures(row,2),[])
   self.assertEqual(p.native_test_failures(dict(row,processTreeExitIndependentlyVerified=False),1),[])
+ def test_native_integration_evidence_keeps_only_known_case_and_line(self):
+  target="test_sibling_query_handle_and_self_cycle"
+  tail=f'FAIL: {target} (test_cargo_handoff_integration.RealSeparateJobs.{target})\n  File "C:/PRIVATE/test_cargo_handoff_integration.py", line 186, in wait\n  File "C:/PRIVATE/other.py", line 21, in other'
+  evidence=p.native_test_evidence({"tool":"python.exe","failedStage":1,"processTreeExitIndependentlyVerified":True,"stderrTail":tail},1)
+  self.assertEqual(evidence,{"modules":["test_cargo_handoff_integration"],"integrationCases":[target],"integrationLines":[186]})
+  raw=p.sanitized_summary({"stage":"SETUP","setupStep":"NATIVE_TESTS","nativeFailureEvidence":evidence},{})
+  self.assertNotIn(b"PRIVATE",raw)
+  self.assertEqual(json.loads(raw)["nativeIntegrationLines"],[186])
  def test_staging_entry_reports_missing_context_without_echoing_variables(self):
   output=io.StringIO()
   with patch.object(p.sys,"argv",["probe","--stage-out","PRIVATE"]),patch.object(p,"stage_out",side_effect=KeyError("GITHUB_EVENT_PATH")),patch.object(p.sys,"stderr",output):

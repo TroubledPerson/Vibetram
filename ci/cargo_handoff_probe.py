@@ -326,13 +326,35 @@ def cargo_command_failure(guard,stage):
  return cargo_command_categories(guarded_failure_receipt(guard,stage),stage)
 
 NATIVE_TEST_MODULES=("test_cargo_configure_handoff","test_cargo_handoff_integration","test_cargo_handoff_install","test_cargo_handoff_probe")
-def native_test_failures(row,stage):
- if row.get("failedStage")!=stage or row.get("tool")!="python.exe":return []
- if row.get("processTreeExitIndependentlyVerified") is not True:return []
+NATIVE_INTEGRATION_CASES=(
+ "test_absolute_cargo_resolved_before_adapter","test_activation_missing_fails_before_start","test_ambiguous_resolution_denied_before_prepare",
+ "test_bare_cargo_resolved_before_adapter","test_bind_failure_cleans_both","test_changed_creation_denied",
+ "test_cleanup_failure_preserves_primary","test_closed_ownership_denied","test_cycle_rejected_before_duplicate",
+ "test_default_has_no_handoff_or_environment_change","test_host_cargo_has_no_adapter_or_env_leak","test_missing_callback_rejected",
+ "test_missing_identity_fatal","test_missing_resolution_denied_before_prepare","test_no_tick_before_bind",
+ "test_nonzero_root_skips_success","test_poll_failure_cancels_before_root_teardown","test_prepare_failure_never_starts_root",
+ "test_prepared_environment_used_for_root","test_query_only_noninheritable","test_reentry_fatal",
+ "test_returns_prepared_copy","test_sibling_query_handle_and_self_cycle","test_success_order_and_closed_companion",
+ "test_success_without_binding_denied","test_wrong_adapter_rejected","test_wrong_job_fatal",
+ "test_wrong_resolved_role_stays_denied","test_wrong_target_denied","test_zero_proof_rejected",
+)
+def native_test_evidence(row,stage):
+ if row.get("failedStage")!=stage or row.get("tool")!="python.exe":return {}
+ if row.get("processTreeExitIndependentlyVerified") is not True:return {}
  tail=row.get("stderrTail","")
- if type(tail) is not str or len(tail)>16000:return []
- seen=re.findall(r"^(?:FAIL|ERROR): [A-Za-z0-9_]+ \(([A-Za-z0-9_]+)\.[A-Za-z0-9_.]+\)\s*$",tail,re.MULTILINE)
- return [name for name in NATIVE_TEST_MODULES if name in seen]
+ if type(tail) is not str or len(tail)>16000:return {}
+ headings=re.findall(r"^(?:FAIL|ERROR): ([A-Za-z0-9_]+) \(([A-Za-z0-9_]+)\.[A-Za-z0-9_.]+\)\s*$",tail,re.MULTILINE)
+ lines=set()
+ if any(module=="test_cargo_handoff_integration" for _,module in headings):
+  for raw in re.findall(r'^\s*File "[^"\r\n]*[/\\]test_cargo_handoff_integration\.py", line ([0-9]{1,4}), in ',tail,re.MULTILINE):
+   value=int(raw)
+   if 1<=value<=512:lines.add(value)
+ return {"modules":[module for module in NATIVE_TEST_MODULES if any(seen==module for _,seen in headings)],
+  "integrationCases":[case for case in NATIVE_INTEGRATION_CASES if (case,"test_cargo_handoff_integration") in headings],
+  "integrationLines":sorted(lines)[:16]}
+
+def native_test_failures(row,stage):
+ return native_test_evidence(row,stage).get("modules",[])
 
 @contextlib.contextmanager
 def record_cargo_failure(report,adapter=None,guard=None):
@@ -376,9 +398,13 @@ def sanitized_summary(report,monitor):
    site=report.get("nativeTestFailureSite")
    if type(site) is tuple and len(site)==2 and site[0] in CARGO_FAILURE_MODULES and type(site[1]) is int and 1<=site[1]<=10000:
     result["nativeTestFailureSite"]={"module":site[0],"line":site[1]}
-   modules=report.get("nativeFailedTestModules")
-   if type(modules) is list and len(modules)<=len(NATIVE_TEST_MODULES):
-    result["nativeFailedTestModules"]=[name for name in NATIVE_TEST_MODULES if name in modules]
+   native=report.get("nativeFailureEvidence")
+   if type(native) is dict:
+    for key,allow in (("modules",NATIVE_TEST_MODULES),("integrationCases",NATIVE_INTEGRATION_CASES)):
+     values=native.get(key)
+     if type(values) is list and len(values)<=len(allow):result["native"+key[0].upper()+key[1:]]=[x for x in allow if x in values]
+    lines=native.get("integrationLines")
+    if type(lines) is list and len(lines)<=16:result["nativeIntegrationLines"]=[x for x in lines if type(x) is int and 1<=x<=512]
  if result["stage"]=="PINNED_PERL_RUNTIME":
   step=report.get("perlStep")
   if step in ("INPUTS","EXECUTABLE_HASH","RUNTIME_QUALIFICATION","SELECTION","PRIMITIVES"):result["perlStep"]=step
@@ -559,7 +585,7 @@ def main():
    try:guard.run([sys.executable,"-B","-m","unittest",*NATIVE_TEST_MODULES],cwd=ROOT/"ci",env=native_env,timeout=60)
    except Exception as error:
     report["nativeTestFailureSite"]=cargo_failure_site(error)
-    report["nativeFailedTestModules"]=native_test_failures(guarded_failure_receipt(guard,native_stage),native_stage)
+    report["nativeFailureEvidence"]=native_test_evidence(guarded_failure_receipt(guard,native_stage),native_stage)
     raise
    # Existing rustup executable only; no ambient toolchain installation is modified.
    report["setupStep"]="RUSTUP_DISCOVERY"
