@@ -31805,7 +31805,7 @@
   },
   {
     "path": "ci/msvc_catalog_readonly.py",
-    "sha256": "64a30af8a7d37b6c1094176e1a3d9e1265fc29336123e16a28ec089fcbec1cf9"
+    "sha256": "281deaca69220a72afc1533215d431669ccee04fabb24a7861b5a8a08d6bf4ad"
   },
   {
     "path": ".github/workflows/msvc-catalog-readonly.yml",

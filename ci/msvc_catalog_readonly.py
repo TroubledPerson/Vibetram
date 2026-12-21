@@ -31,12 +31,18 @@ class OfficialRedirect(urllib.request.HTTPRedirectHandler):
 
 def fetch_manifest(url, limit):
     opener = urllib.request.build_opener(OfficialRedirect)
-    with opener.open(check_url(url), timeout=20) as response:
+    request = urllib.request.Request(check_url(url), headers={"Accept-Encoding": "identity"})
+    with opener.open(request, timeout=20) as response:
         check_url(response.geturl())
         assert response.status == 200
         data = response.read(limit + 1)
+        length = response.headers.get("Content-Length", "")
+        encoding = response.headers.get("Content-Encoding", "").strip().lower()
+        meta = {"httpStatus": response.status,
+                "httpBytes": int(length) if re.fullmatch(r"[0-9]{1,10}", length) else None,
+                "encoding": encoding if encoding in ("", "identity", "gzip", "br", "deflate") else "other"}
     assert 0 < len(data) <= limit
-    return data
+    return data, meta
 
 
 def payload(channel):
@@ -75,10 +81,19 @@ def main():
     event = json.loads(event_path.read_text(encoding="utf-8"))
     assert (event.get("head_commit") or {}).get("message") == "Inventory Microsoft MSVC 14.52 servicing packages [msvc-catalog-readonly]"
     assert event.get("after") == os.environ["GITHUB_SHA"]
-    channel = json.loads(fetch_manifest(CHANNEL, MAX_CHANNEL))
+    channel_raw, _ = fetch_manifest(CHANNEL, MAX_CHANNEL)
+    channel = json.loads(channel_raw)
     version, data = payload(channel)
-    raw = fetch_manifest(data["url"], data["size"])
-    assert len(raw) == data["size"] and hashlib.sha256(raw).hexdigest() == data["sha256"].lower(), "CATALOG_DIGEST_MISMATCH"
+    raw, http = fetch_manifest(data["url"], MAX_CATALOG)
+    actual_hash = hashlib.sha256(raw).hexdigest()
+    expected_hash = data["sha256"].lower()
+    size_match = len(raw) == data["size"]
+    hash_match = actual_hash == expected_hash
+    evidence = {"catalogVersion": version, "manifestBytes": data["size"],
+                "receivedBytes": len(raw), "sizeMatch": size_match, "hashMatch": hash_match,
+                "manifestSHA256": expected_hash, "receivedSHA256": actual_hash, **http}
+    print("CATALOG_TRANSPORT_EVIDENCE " + json.dumps(evidence), flush=True)
+    assert size_match and hash_match, "CATALOG_DIGEST_MISMATCH"
     result = {"catalogVersion": version, "packages": inventory(json.loads(raw)),
               "binaryVersionsVerified": False, "installedAnything": False,
               "compiledAnything": False}
