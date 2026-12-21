@@ -31802,5 +31802,13 @@
   {
     "path": ".github/workflows/branch-msvc-helper-diagnostic.yml",
     "sha256": "34ee755d788141019ddf215d20db3a0f197ac8c2d26521679d2e47a94b9f7206"
+  },
+  {
+    "path": "ci/msvc_catalog_readonly.py",
+    "sha256": "64a30af8a7d37b6c1094176e1a3d9e1265fc29336123e16a28ec089fcbec1cf9"
+  },
+  {
+    "path": ".github/workflows/msvc-catalog-readonly.yml",
+    "sha256": "e45600f962bc8f3c50af3c95aa871a68a29b992319926d21b9212a4d7eeefa37"
   }
 ]

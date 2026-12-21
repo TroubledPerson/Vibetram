@@ -1,0 +1,40 @@
+{
+  "name": "Vibetram read-only Microsoft MSVC catalog",
+  "on": {
+    "push": {
+      "branches": [
+        "qualification/unsigned-android-191"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "jobs": {
+    "read-msvc-catalog": {
+      "if": "github.repository == 'TroubledPerson/Vibetram' && github.event_name == 'push' && github.ref == 'refs/heads/qualification/unsigned-android-191' && github.event.head_commit.message == 'Inventory Microsoft MSVC 14.52 servicing packages [msvc-catalog-readonly]'",
+      "runs-on": "windows-latest",
+      "timeout-minutes": 4,
+      "permissions": {
+        "contents": "read"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Check reviewed source",
+          "run": "python -B ci/check_source.py"
+        },
+        {
+          "name": "Read official manifest metadata only",
+          "run": "python -B ci/msvc_catalog_readonly.py",
+          "timeout-minutes": 2
+        }
+      ]
+    }
+  }
+}
