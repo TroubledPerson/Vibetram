@@ -16,7 +16,7 @@
   },
   "jobs": {
     "compiler-helper-observation": {
-      "if": "github.event_name == 'push' && github.repository == 'TroubledPerson/Vibetram' && github.ref == 'refs/heads/qualification/unsigned-android-191' && github.event.head_commit.message == 'Observe Vibetram MSVC helper [compiler-lifecycle-only-191]'",
+      "if": "github.event_name == 'push' && github.repository == 'TroubledPerson/Vibetram' && github.ref == 'refs/heads/qualification/unsigned-android-191' && github.event.head_commit.message == 'Measure Vibetram MSVC helper for 15 seconds [compiler-lifecycle-only-191]'",
       "runs-on": "windows-latest",
       "timeout-minutes": 8,
       "permissions": {

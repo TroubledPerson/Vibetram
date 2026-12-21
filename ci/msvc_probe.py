@@ -21,10 +21,11 @@ def link_main():
 
 # Setup-only observation is deliberately outside production completion policy.
 # No member is excluded and no compiler is invoked in this probe mode.
-def natural_setup_exit(job,sampler,describe,report,seconds=3,clock=None,sleep=None):
+def natural_setup_exit(job,sampler,describe,report,seconds=3,clock=None,sleep=None,*,extended_compiler_only=False):
  import time
  clock=clock or time.monotonic;sleep=sleep or time.sleep
- assert 0<seconds<=3,'SETUP_NATURAL_BOUND';start=clock();report.update(state='OBSERVING',boundSeconds=seconds,members=[],samples=0)
+ assert type(extended_compiler_only) is bool and (not extended_compiler_only or report.get('phase')=='compiler'),'EXTENDED_COMPILER_PROBE_ONLY'
+ assert 0<seconds<=(15 if extended_compiler_only else 3),'SETUP_NATURAL_BOUND';start=clock();report.update(state='OBSERVING',boundSeconds=seconds,members=[],samples=0)
  seen=set()
  def capture(rows):
   for row in rows:
@@ -256,12 +257,13 @@ def setup_only_main():
  from census_supervisor import OwnedProcess
  from msvc_env import parse_exports
  from branch_unsigned_entry import BRANCH
- if os.environ.get('GITHUB_REF')==BRANCH:
+ branch_observation=os.environ.get('GITHUB_REF')==BRANCH
+ if branch_observation:
   assert os.name=='nt' and os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('GITHUB_REPOSITORY')=='TroubledPerson/Vibetram' and os.environ.get('GITHUB_EVENT_NAME')=='push','BRANCH_MSVC_OBSERVATION_ENTRY'
   event_path=pathlib.Path(os.environ['GITHUB_EVENT_PATH']);assert event_path.stat().st_size<=1048576
   event=json.loads(event_path.read_text(encoding='utf-8'));commit=os.environ.get('GITHUB_SHA','')
   assert re.fullmatch('[0-9a-f]{40}',commit) and event.get('after')==commit and event.get('ref')==BRANCH and event.get('deleted') is False
-  assert (event.get('head_commit') or {}).get('message')=="Observe Vibetram MSVC helper [compiler-lifecycle-only-191]",'BRANCH_COMPILER_OBSERVATION_ONLY'
+  assert (event.get('head_commit') or {}).get('message')=="Measure Vibetram MSVC helper for 15 seconds [compiler-lifecycle-only-191]",'BRANCH_COMPILER_OBSERVATION_ONLY'
  else:
   assert os.name=='nt' and os.environ.get('GITHUB_REPOSITORY')=='TroubledPerson/Vibetram' and os.environ.get('GITHUB_REF')=='refs/heads/main' and os.environ.get('GITHUB_EVENT_NAME')=='push','SETUP_PROBE_TRUSTED_ENTRY'
   event=json.loads(pathlib.Path(os.environ['GITHUB_EVENT_PATH']).read_text());assert '[msvc-probe-191]' in event['head_commit']['message'] and any(x in event['head_commit']['message'] for x in ('[setup-lifecycle-only-191]','[compiler-lifecycle-only-191]')),'SETUP_PROBE_MARKER'
@@ -287,7 +289,9 @@ def setup_only_main():
      observations.append({'phase':'rust-cleanup-only','state':'FAILED_CLOSED','observedImages':getattr(self,'isolatedRustObservedImages',[])})
      raise
    if (self.setup_target or self.compiler_target) and not terminate and self.teardown is None:
-    row={'phase':'rust' if self.rust_target else ('compiler' if self.compiler_target else 'setup')};observations.append(row);natural_setup_exit(self,sampler,lambda j,r:owned_image(j,r,sampler),row,seconds)
+    row={'phase':'rust' if self.rust_target else ('compiler' if self.compiler_target else 'setup')};observations.append(row)
+    extended=branch_observation and row['phase']=='compiler'
+    natural_setup_exit(self,sampler,lambda j,r:owned_image(j,r,sampler),row,15 if extended else seconds,extended_compiler_only=extended)
    result=super().finish(terminate,sampler,seconds)
    if (self.setup_target or self.compiler_target) and observations:result['ownedCompletionObservation']=observations[-1]
    return result
