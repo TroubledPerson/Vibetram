@@ -31810,5 +31810,9 @@
   {
     "path": ".github/workflows/msvc-catalog-readonly.yml",
     "sha256": "e45600f962bc8f3c50af3c95aa871a68a29b992319926d21b9212a4d7eeefa37"
+  },
+  {
+    "path": ".github/workflows/msvc-alternate-runner-readonly.yml",
+    "sha256": "d666fa918f2491f38804ee78baeab25d9ec047b5846038e76d285a96f4383ae8"
   }
 ]

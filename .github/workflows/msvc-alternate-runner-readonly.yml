@@ -1,0 +1,41 @@
+{
+  "name": "Vibetram alternate runner inventory",
+  "on": {
+    "push": {
+      "branches": [
+        "qualification/unsigned-android-191"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "jobs": {
+    "inventory": {
+      "if": "github.repository == 'TroubledPerson/Vibetram' && github.event_name == 'push' && github.ref == 'refs/heads/qualification/unsigned-android-191' && github.event.head_commit.message == 'Inventory alternate Windows 2022 MSVC tools [alternate-runner-readonly]'",
+      "runs-on": "windows-2022",
+      "timeout-minutes": 5,
+      "permissions": {
+        "contents": "read"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Check reviewed source",
+          "run": "python -B ci/check_source.py"
+        },
+        {
+          "name": "Inspect installed compiler identities only",
+          "shell": "pwsh",
+          "run": "$ErrorActionPreference = 'Stop'\n$roots = @(\n  (Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\\2022'),\n  (Join-Path $env:ProgramFiles 'Microsoft Visual Studio\\2022')\n) | Select-Object -Unique\n$rows = @()\nforeach ($root in $roots) {\n  if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }\n  foreach ($edition in @(Get-ChildItem -LiteralPath $root -Directory)) {\n    if ($edition.Name -notin @('Enterprise','Professional','Community','BuildTools')) { continue }\n    $tools = Join-Path $edition.FullName 'VC\\Tools\\MSVC'\n    if (-not (Test-Path -LiteralPath $tools -PathType Container)) { continue }\n    foreach ($version in @(Get-ChildItem -LiteralPath $tools -Directory)) {\n      if ($version.Name -notmatch '^\\d+\\.\\d+\\.\\d+$') { continue }\n      $bin = Join-Path $version.FullName 'bin\\Hostx64\\x64'\n      foreach ($name in @('cl.exe','link.exe','lib.exe','vctip.exe')) {\n        $file = Join-Path $bin $name\n        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }\n        $item = Get-Item -LiteralPath $file\n        $sig = Get-AuthenticodeSignature -LiteralPath $file\n        $rows += [ordered]@{\n          edition = $edition.Name\n          toolset = $version.Name\n          name = $name\n          version = $item.VersionInfo.FileVersion\n          validMicrosoft = ($sig.Status -eq 'Valid' -and $sig.SignerCertificate.Subject -match '(?:^|, )O=Microsoft Corporation(?:,|$)')\n          sha256 = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()\n        }\n        if ($rows.Count -gt 64) { throw 'Unexpected inventory size' }\n      }\n    }\n  }\n}\n$receipt = [ordered]@{ imageOS = $env:ImageOS; imageVersion = $env:ImageVersion; tools = @($rows); installedAnything = $false; compiledAnything = $false }\nWrite-Output ('ALT_MSVC_INVENTORY ' + ($receipt | ConvertTo-Json -Depth 5 -Compress))\nif ($rows.Count -eq 0) { throw 'No candidate tools found' }",
+          "timeout-minutes": 3
+        }
+      ]
+    }
+  }
+}
