@@ -1,0 +1,55 @@
+{
+  "name": "Vibetram alternate MSVC C lifecycle",
+  "on": {
+    "push": {
+      "branches": [
+        "qualification/unsigned-android-191"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "alternate-compiler-${{ github.ref }}",
+    "cancel-in-progress": false
+  },
+  "jobs": {
+    "alternate-compiler-only": {
+      "if": "github.repository == 'TroubledPerson/Vibetram' && github.event_name == 'push' && github.ref == 'refs/heads/qualification/unsigned-android-191' && github.event.head_commit.message == 'Test Vibetram alternate MSVC 14.44 lifecycle [alternate-compiler-only-191]'",
+      "runs-on": "windows-2022",
+      "timeout-minutes": 8,
+      "permissions": {
+        "contents": "read"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Check reviewed source",
+          "run": "python -B ci/check_source.py"
+        },
+        {
+          "name": "Verify signed candidate and test one tiny C fixture",
+          "shell": "pwsh",
+          "run": "$ErrorActionPreference = 'Stop'\n$roots = @(\n  (Join-Path $env:ProgramFiles 'Microsoft Visual Studio\\2022\\Enterprise\\VC\\Tools\\MSVC\\14.44.35207'),\n  (Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\\2022\\Enterprise\\VC\\Tools\\MSVC\\14.44.35207')\n) | Select-Object -Unique\n$installed = @($roots | Where-Object { Test-Path -LiteralPath $_ -PathType Container })\nif ($installed.Count -ne 1) { throw 'ALT_COMPILER_INSTALLATION_AMBIGUOUS_OR_MISSING' }\n$env:ALT_MSVC_ROOT = $installed[0]\n$bin = Join-Path $installed[0] 'bin\\Hostx64\\x64'\n$expected = @{\n 'cl.exe' = @('19.44.35230.0','e87e78b3ef6580b75aebda843f8a22e874612d9f766344046551399f898eb226')\n 'link.exe' = @('14.44.35230.0','49a5df25c3182a22684375b1d62a025016deffccea247894fe5ca2c85610c6a6')\n 'lib.exe' = @('14.44.35230.0','69317eda3d44fd723b959c87d5a3b0617e3b7be70b02ff3f51ec45288ec559d2')\n 'vctip.exe' = @('14.44.35230.0','c344a9dba77c62d271abb0a982486cfc9ae26b1f96dda6f5ec02703ff55526e6')\n}\nforeach ($name in $expected.Keys) {\n $file = Join-Path $bin $name\n $sig = Get-AuthenticodeSignature -LiteralPath $file\n $ver = (Get-Item -LiteralPath $file).VersionInfo.FileVersion\n $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()\n if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '(?:^|, )O=Microsoft Corporation(?:,|$)' -or $ver -ne $expected[$name][0] -or $hash -ne $expected[$name][1]) { throw \"ALT_COMPILER_IDENTITY_MISMATCH $name\" }\n Write-Output \"ALT_COMPILER_SIGNATURE $name $ver $hash\"\n}\n$temp = (Resolve-Path -LiteralPath $env:RUNNER_TEMP).ProviderPath\n$root = Join-Path $temp ('vibetram-alt-compiler-' + [guid]::NewGuid().ToString('N'))\n$null = New-Item -ItemType Directory -Path $root\n$env:CARGO_HOME = Join-Path $root 'cargo'\n$env:RUSTUP_HOME = Join-Path $root 'rustup'\n$null = New-Item -ItemType Directory -Path $env:CARGO_HOME, $env:RUSTUP_HOME\n$env:RUSTUP_AUTO_INSTALL = '0'\npython -B ci/msvc_alternate_compiler_probe.py\nexit $LASTEXITCODE",
+          "timeout-minutes": 5
+        },
+        {
+          "uses": "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f",
+          "if": "always()",
+          "with": {
+            "name": "alternate-compiler-lifecycle-${{ github.sha }}",
+            "path": "msvc-probe-work/alternate-compiler-report.json\nmsvc-probe-work/failure-summary.json",
+            "if-no-files-found": "warn",
+            "retention-days": 3
+          }
+        }
+      ]
+    }
+  }
+}

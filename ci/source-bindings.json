@@ -31814,5 +31814,13 @@
   {
     "path": ".github/workflows/msvc-alternate-runner-readonly.yml",
     "sha256": "d666fa918f2491f38804ee78baeab25d9ec047b5846038e76d285a96f4383ae8"
+  },
+  {
+    "path": "ci/msvc_alternate_compiler_probe.py",
+    "sha256": "7d9d32d6203733fd47d63a7c5b79755139ea044574b14807e1842da66836dd54"
+  },
+  {
+    "path": ".github/workflows/msvc-alternate-compiler-only.yml",
+    "sha256": "1e5a377f7f19d77f04562005934d2f76c48ff010347b258868aa09bc53d69fed"
   }
 ]
