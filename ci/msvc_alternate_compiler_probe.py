@@ -9,11 +9,13 @@ from build_guard import Guard, clean_env, executable_snapshot, MIN_FREE, MAX_OUT
 from check_source import source_check
 from msvc_env import required_inputs
 from msvc_pins import read_pins
-from msvc_probe import closed_compiler_outputs
+from msvc_probe import closed_compiler_outputs, natural_setup_exit, owned_image
+from census_supervisor import OwnedProcess
+from unittest.mock import patch
 from branch_unsigned_entry import BRANCH
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-MESSAGE = "Test Vibetram alternate MSVC 14.44 lifecycle [alternate-compiler-only-191]"
+MESSAGE = "Measure Vibetram alternate MSVC helper for 15 seconds [alternate-compiler-only-191]"
 TOOLSET = "14.44.35207"
 EXPECTED = {
     "cl.exe": "e87e78b3ef6580b75aebda843f8a22e874612d9f766344046551399f898eb226",
@@ -85,11 +87,29 @@ def main():
     report = {"state": "STARTED_ALTERNATE_C_ONLY", "toolset": TOOLSET, "sdk": version,
               "executedFixture": False, "productionPinsChanged": False, "guardChanged": False,
               "environment": "EXPLICIT_X64_SDK_PATHS_NO_VSDEVCMD"}
+    args = [bin / "cl.exe", "/nologo", "/WX", "/W4", "/MT", str(source),
+            "/Fo"+str(work/"tiny-sdk.obj"), "/Fe"+str(work/"tiny-sdk.exe")]
+    observation = {"phase": "compiler", "state": "NOT_STARTED", "boundSeconds": 15}
+    report["observation"] = observation
+
+    class ObservedCompiler(OwnedProcess):
+        def start(self, launch_args, cwd, launch_env, **kw):
+            assert [str(x) for x in launch_args] == [str(x) for x in args], "ALT_OBSERVATION_EXACT_FIXTURE"
+            assert pathlib.Path(cwd) == work and launch_env == env, "ALT_OBSERVATION_EXACT_ENV"
+            return super().start(launch_args, cwd, launch_env, **kw)
+
+        def finish(self, terminate=False, sampler=None, seconds=3):
+            # Only observe the exact successful tiny C parent; cleanup stays unchanged.
+            if not terminate and self.teardown is None and self.poll() == 0:
+                natural_setup_exit(self, sampler, lambda job, row: owned_image(job, row, sampler),
+                                   observation, 15, extended_compiler_only=True)
+            return super().finish(terminate, sampler, seconds)
+
     try:
         assert all(executable_snapshot(bin/name) == identities[name] for name in EXPECTED)
-        guard.run([bin / "cl.exe", "/nologo", "/WX", "/W4", "/MT", str(source),
-                   "/Fo"+str(work/"tiny-sdk.obj"), "/Fe"+str(work/"tiny-sdk.exe")],
-                  cwd=work, env=env, capture=True, timeout=60)
+        with patch("build_guard.OwnedProcess", ObservedCompiler):
+            guard.run(args, cwd=work, env=env, capture=True, timeout=60)
+        assert observation["state"] == "NATURAL_ZERO_ACTIVE_MEMBERS", "ALT_OBSERVATION_NATURAL_EXIT_REQUIRED"
         proof = guard.commands[-1]["ownedJobTeardown"]
         assert not proof["directJobTermination"], "ALT_COMPILER_NATURAL_EXIT_REQUIRED"
         outputs = closed_compiler_outputs(work, proof)

@@ -31817,10 +31817,10 @@
   },
   {
     "path": "ci/msvc_alternate_compiler_probe.py",
-    "sha256": "7d9d32d6203733fd47d63a7c5b79755139ea044574b14807e1842da66836dd54"
+    "sha256": "2ad1fb0ea6249556f0f45510957147a2a7c57eacf22933f90e33174ccb424c8e"
   },
   {
     "path": ".github/workflows/msvc-alternate-compiler-only.yml",
-    "sha256": "1e5a377f7f19d77f04562005934d2f76c48ff010347b258868aa09bc53d69fed"
+    "sha256": "93a1cc80bf071f68e6a069e126a396b37ff3b10807e7ffd5dba4d838e9791c17"
   }
 ]
